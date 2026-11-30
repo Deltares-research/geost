@@ -713,6 +713,34 @@ class Collection(AbstractBase):
         """
         self._data = self._data.merge(self.header[[self._nr, column_name]], on=self._nr)
 
+    def rename_positional_columns(self, mapping: dict, inplace: bool = True) -> None:
+        """
+        Rename a positional column in both the data and header tables.
+
+        Parameters
+        ----------
+        mapping : dict
+            Dictionary mapping old positional column names to new names.
+
+        Returns
+        -------
+        None
+            Updates the data and header tables in place by renaming the specified positional column.
+
+        """
+        new_data = self._data.rename(columns=mapping)
+        new_header = self._header.rename(columns=mapping)
+        if inplace:
+            self._data = new_data
+            self._header = new_header
+        else:
+            return self.__class__(
+                new_data,
+                header=new_header,
+                vertical_datum=self.vertical_datum,
+                metadata=self.metadata,
+            )
+
     def get(self, selection_values: str | Iterable, column: str = None) -> Collection:
         """
         Select all survey data by selecting a subset of the header table of the `Collection`
@@ -764,7 +792,9 @@ class Collection(AbstractBase):
         )
 
     @_requires_geometry
-    def set_crs(self, crs: str | int | CRS, allow_override: bool = False) -> None:
+    def set_crs(
+        self, crs: str | int | CRS, allow_override: bool = False, inplace: bool = True
+    ) -> None:
         """
         Set the coordinate reference system (CRS) for the collection's header geometry
         column.
@@ -774,16 +804,32 @@ class Collection(AbstractBase):
         crs : str | int | CRS
             EPSG of the CRS to set. Takes anything that can be interpreted by
             `pyproj.crs.CRS.from_user_input()`.
+        allow_override : bool, optional
+            If True, allows overriding an existing CRS. The default is False.
+        inplace : bool, optional
+            If True, updates the collection in place. If False, returns a new collection
+            with the updated CRS. The default is True.
 
         Returns
         -------
         None
-            Updates the CRS of the header geometry column in place.
+            Updates the CRS of the header geometry column in place if ``inplace`` is True.
+            Otherwise, returns a new collection with the updated CRS.
 
         """
-        self.header = self.header.set_crs(
-            crs, inplace=True, allow_override=allow_override
-        )
+        if inplace:
+            self.header = self.header.set_crs(
+                crs, inplace=True, allow_override=allow_override
+            )
+        else:
+            return self.__class__(
+                self.data,
+                header=self.header.set_crs(
+                    crs, inplace=False, allow_override=allow_override
+                ),
+                vertical_datum=self.vertical_datum,
+                metadata=self.metadata,
+            )
 
     @_requires_geometry
     def to_crs(
@@ -791,6 +837,7 @@ class Collection(AbstractBase):
         crs: str | int | CRS,
         xbot: str | None = None,
         ybot: str | None = None,
+        inplace: bool = True,
     ) -> None:
         """
         Change the horizontal reference (i.e. coordinate reference system, crs) of the
@@ -805,11 +852,15 @@ class Collection(AbstractBase):
             In case data is inclined, specify labels for columns holding the coordinates
             of the bottom of each layer. These coordinates will be then transformed as well.
             The default is None, which means that these coordinates are not transformed.
+        inplace : bool, optional
+            If True, updates the collection in place. If False, returns a new collection
+            with the transformed coordinates. The default is True.
 
         Returns
         -------
         None
-            Updates the header and data of the collection in place.
+            Updates the header and data of the collection in place if ``inplace`` is True.
+            Otherwise, returns a new collection with the transformed coordinates.
 
         Examples
         --------
@@ -830,6 +881,11 @@ class Collection(AbstractBase):
 
         >>> collection.to_crs(32631, xbot="x_bot", ybot="y_bot")
 
+        You can use inplace=False in case you want to use this method in chained
+        assignments:
+
+        >>> new_collection = collection.to_crs(32631, inplace=False)
+
         """
         if self.crs is None:
             raise ValueError(
@@ -840,7 +896,15 @@ class Collection(AbstractBase):
         self.data = self.data.gst.transform_coordinates(
             self.crs, crs, xbot=xbot, ybot=ybot
         )
-        self.header = self.header.gst.to_crs(crs)
+        if inplace:
+            self.header = self.header.gst.to_crs(crs)
+        else:
+            return self.__class__(
+                self.data,
+                header=self.header.gst.to_crs(crs),
+                vertical_datum=self.vertical_datum,
+                metadata=self.metadata,
+            )
 
     @_requires_surface
     def set_vertical_datum(
@@ -2360,8 +2424,7 @@ class Collection(AbstractBase):
 
     def to_parquet(self, outfile: str | Path, **kwargs):
         """
-        Export the data or header table to a parquet file. By default the data table is
-        exported.
+        Export a Collection including and all its attributes to a parquet file.
 
         Parameters
         ----------
@@ -2391,8 +2454,7 @@ class Collection(AbstractBase):
 
     def to_csv(self, outfile: str | Path, **kwargs):
         """
-        Export the data or header table to a csv file. By default the data table is
-        exported.
+        Export a Collection including and all its attributes to a csv file.
 
         Parameters
         ----------

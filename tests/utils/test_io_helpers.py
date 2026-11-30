@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 
 import geopandas as gpd
 import pandas as pd
@@ -34,7 +35,26 @@ def test_geopandas_read_invalid_file(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "extension", [".pq", ".parquet", ".csv", ".txt", ".tsv", ".xls", ".xlsx"]
+    "extension",
+    [
+        ".pq",
+        ".parquet",
+        ".csv",
+        ".txt",
+        ".tsv",
+        pytest.param(
+            ".xls",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Excel tests are skipped on Windows"
+            ),
+        ),
+        pytest.param(
+            ".xlsx",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Excel tests are skipped on Windows"
+            ),
+        ),
+    ],
 )
 def test_pandas_read(tmp_path, point_header, extension):
     outfile = tmp_path / f"test{extension}"

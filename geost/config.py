@@ -74,6 +74,9 @@ def load_user_positional_column_aliases() -> dict[str, list[str]]:
 
 
 def save_user_positional_column_aliases(aliases: dict[str, list[str]]) -> None:
+    if not CONFIG_DIR.exists():
+        CONFIG_DIR.mkdir(parents=True)
+
     with CONFIG_FILE.open("w", encoding="utf-8") as f:
         json.dump(aliases, f, indent=2)
 

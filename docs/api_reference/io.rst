@@ -16,9 +16,8 @@ Data in tabular format (e.g. csv, parquet)
 .. autosummary::
    :toctree: generated/
 
-   read_table
-   read_csv
    read_parquet
+   read_csv
    read_excel
    read_nlog_cores
    read_uullg_tables
@@ -65,11 +64,3 @@ GIS vector files
    base.Collection.to_geoparquet
    base.Collection.to_shape
    io.Geopackage
-
-
-Data in binary format (e.g. pickle)
-------------------------------------
-.. autosummary::
-   :toctree: generated/
-
-   read_pickle

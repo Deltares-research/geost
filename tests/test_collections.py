@@ -551,6 +551,15 @@ class TestCollection:
             )
 
     @pytest.mark.unittest
+    def test_rename_positional_columns(self, borehole_collection):
+        borehole_collection.rename_positional_columns(
+            {"x": "Longitude", "y": "Latitude"}
+        )
+        positional_columns = borehole_collection.positional_columns
+        assert "Longitude" in positional_columns.values()
+        assert "Latitude" in positional_columns.values()
+
+    @pytest.mark.unittest
     def test_copy(self, borehole_collection):
         copy_collection = borehole_collection.copy()
         # Checks that memory addresses are different
@@ -629,13 +638,21 @@ class TestCollection:
 
     @pytest.mark.unittest
     def test_set_crs(self, borehole_collection):
+        # Test inplace setting of CRS
         borehole_collection.set_crs(None, allow_override=True)
         assert borehole_collection.crs is None
         borehole_collection.set_crs(28992)
         assert borehole_collection.crs == 28992
 
+        # Test not inplace setting of CRS
+        original = borehole_collection.crs
+        new = borehole_collection.set_crs(4326, allow_override=True, inplace=False)
+        assert new.crs == 4326
+        assert borehole_collection.crs == original
+
     @pytest.mark.unittest
     def test_to_crs(self, borehole_collection):
+        # Test inplace transformation of CRS
         assert borehole_collection.crs == 28992
         borehole_collection.to_crs(4326)
         assert borehole_collection.crs == 4326
@@ -644,8 +661,15 @@ class TestCollection:
         assert borehole_collection.header["y"].between(47.97, 47.98).all()
         assert borehole_collection.data["y"].between(47.97, 47.98).all()
 
+        # Test not inplace transformation of CRS
+        original = borehole_collection.crs
+        new = borehole_collection.to_crs(28992, inplace=False)
+        assert new.crs == 28992
+        assert borehole_collection.crs == original
+
     @pytest.mark.unittest
     def test_to_crs_not_set(self, borehole_collection):
+        # Test transformation of CRS when CRS is not set
         borehole_collection.set_crs(None, allow_override=True)
         with pytest.raises(
             ValueError,

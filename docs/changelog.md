@@ -1,5 +1,26 @@
 # Release notes
 
+## v0.6.1
+
+Collection persistency: collections saved as csv, parquet and geopackage (see: [`to_parquet`](./api_reference/generated/geost.base.Collection.to_parquet.rst), [`to_csv`](./api_reference/generated/geost.base.Collection.to_csv.rst) and [`to_geopackage`](./api_reference/generated/geost.base.Collection.to_geopackage.rst)) now contain all collection attributes, such as coordinate reference system, vertical datum and metadata. Use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) to read saved collections.
+
+Vertical datum transformations are now supported between EPSG 5709 (NAP), 5710 (TAW), 5714 (MSL)
+and 5861 (LAT), the latter being based on the NLLAT2018 reduction grid. See [`to_vertical_datum`](./api_reference/generated/geost.base.Collection.to_vertical_datum.rst).
+
+**Added**
+- Persistence of Collection attributes when exporting to and reading from csv, parquet and geopackage.
+- File-specific readers for tabular data (replacing `geost.read_table`): [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst). Will also load collection attributes if they exist in a file.
+- Support of transformations between common vertical datums (only for Collections)
+- Support for multiple vertical datums in one collection when reading data from the BRO.
+- Added metadata attribute to collection
+
+
+**Removed**
+- `geost.read_borehole_collection`, `geost.read_cpt_collection` are now deprecated
+- `geost.read_table` raises FutrureDeprecationWarning, use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) instead.
+
+
+
 ## v0.6.0
 
 All model functionality is re-written as an **Xarray extension**. Importing GeoST now
