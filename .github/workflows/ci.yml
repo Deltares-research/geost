@@ -4,9 +4,11 @@ on:
   push:
     branches:
     - main
+    - dev
   pull_request:
     branches:
     - main
+    - dev
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
@@ -66,9 +68,10 @@ jobs:
 
 
   test:
-    name: ${{ matrix.pixi-environment }} - ${{ matrix.os }}
+    name: ${{ matrix.pixi-environment }} - ${{ matrix.os }} - ${{ github.ref }}
     runs-on: ${{ matrix.os }}
     needs: import_check
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
     strategy:
       fail-fast: false
       matrix:
