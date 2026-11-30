@@ -49,7 +49,9 @@ def test_dike_section():
     assert isinstance(dike, gpd.GeoDataFrame)
 
 
-@pytest.mark.unittest
+@pytest.mark.xfail(
+    reason="Will fail in CI because pooch data can only be found from main branch"
+)
 def test_nllat():
     nllat = geost.data.nllat()
     assert isinstance(nllat, xr.DataArray)
