@@ -7,6 +7,11 @@ import xarray as xr
 
 import geost
 
+pytestmark = pytest.mark.xfail(
+    reason="Will fail in CI because pooch data can only be found from main branch",
+    run=True,
+)
+
 
 @pytest.mark.unittest
 def test_boreholes_usp():
@@ -49,9 +54,7 @@ def test_dike_section():
     assert isinstance(dike, gpd.GeoDataFrame)
 
 
-@pytest.mark.xfail(
-    reason="Will fail in CI because pooch data can only be found from main branch"
-)
+@pytest.mark.unittest
 def test_nllat():
     nllat = geost.data.nllat()
     assert isinstance(nllat, xr.DataArray)
