@@ -132,6 +132,21 @@ def test_transform_surface_level_grid(monkeypatch, surface_points):
 
 
 @pytest.mark.unittest
+def test_vertical_conversions_are_lazy(monkeypatch):
+    from geost.utils import vertical_transformations as vt
+
+    calls = []
+    monkeypatch.setattr(vt, "nllat", lambda: calls.append(1) or 1)
+    conversions = vt.LazyCachedDict({"a": lambda: vt.nllat() * 0.01, "b": 1})
+
+    assert "a" in conversions
+    assert len(calls) == 0
+    assert_allclose(conversions["a"], 0.01)
+    assert_allclose(conversions["a"], 0.01)
+    assert len(calls) == 1
+
+
+@pytest.mark.unittest
 def test_transform_surface_level_unknown_conversion(surface_points):
     with pytest.raises(ValueError, match="No conversion available"):
         spatial.transform_surface_level(surface_points, 28992, 5709, 5709)
