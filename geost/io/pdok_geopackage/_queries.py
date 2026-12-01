@@ -36,7 +36,7 @@ def load_queries(name: str) -> dict[str, str]:
     next to this module.
 
     """
-    resource = files("geost.io.sql") / f"{name}.sql"
+    resource = files("geost.io.pdok_geopackage.sql") / f"{name}.sql"
     return parse_queries(resource.read_text(encoding="utf-8"))
 
 
