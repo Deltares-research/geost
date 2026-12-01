@@ -1,7 +1,39 @@
 from pathlib import Path
 
+import geopandas as gpd
+import pandas as pd
 import pyogrio
 from pyproj import CRS, Transformer
+
+
+def finalize_result(
+    result: gpd.GeoDataFrame | pd.DataFrame,
+    read_geometry: bool = True,
+    drop_all_missing: bool = False,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Optionally drop all-missing columns and the geometry column from a query result.
+
+    Parameters
+    ----------
+    result : gpd.GeoDataFrame | pd.DataFrame
+        Query result.
+    read_geometry : bool, optional
+        If False, drop the geometry column. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is False.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        The processed result.
+
+    """
+    if drop_all_missing:
+        result = result.dropna(axis="columns", how="all")
+    if not read_geometry:
+        result = result.drop(columns="geometry", errors="ignore")
+    return result
 
 
 def get_crs(gpkg: str | Path, layer: str = None) -> str:

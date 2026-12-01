@@ -3,6 +3,7 @@ from geost.base import Collection
 from geost.config import delete_user_positional_column_aliases
 from geost.dataframe import pandas_dataframe
 from geost.io.pdok_geopackage.bhrg import read_bhrg_geopackage
+from geost.io.pdok_geopackage.cpt import read_cpt_geopackage
 from geost.io.read import (
     bro_api_read,
     read_bhrg,

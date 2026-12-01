@@ -1,0 +1,317 @@
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import geopandas as gpd
+import pandas as pd
+
+from geost.base import Collection
+from geost.io.pdok_geopackage import _queries, _util
+
+if TYPE_CHECKING:
+    from pyproj import CRS
+
+CPT = "cpt"
+GEOMETRY_LAYER = "geotechnical_cpt_survey"
+
+
+def read_header(
+    file: str | Path,
+    bbox: tuple | None = None,
+    bbox_crs: str | int | None = None,
+    read_geometry: bool = True,
+    drop_all_missing: bool = True,
+    sql_filter: str | None = None,
+    **kwargs,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Read the CPT header from a CPT geopackage. The geometry is the standardized location
+    of each CPT, in the CRS of the geopackage. The columns "x" and "y" (from the
+    geometry) and "end" (the surface level minus "final_depth") are added to the result.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+    bbox : tuple, optional
+        Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
+    bbox_crs : str | int | CRS, optional
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    read_geometry : bool, optional
+        If True, include the geometry column in the result and return a GeoDataFrame.
+        Otherwise a DataFrame is returned. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
+    sql_filter : str, optional
+        SQL condition appended to the query, e.g. ``"gcs.bro_id IN ('CPT1', 'CPT2')"``.
+        Table aliases are defined in ``cpt.sql`` (``gcs`` = geotechnical_cpt_survey).
+        The string is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        One row per CPT. If no CPTs are found, the empty result is returned.
+
+    Examples
+    --------
+    >>> header = read_header("cpt.gpkg", bbox=(100000, 450000, 110000, 460000))
+
+    """
+    if bbox is not None:
+        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+
+    header = _queries.run_query(
+        file, CPT, "get_header", sql_filter=sql_filter, bbox=bbox, **kwargs
+    )
+    if header.empty:
+        return header
+
+    header["x"] = header.geometry.x
+    header["y"] = header.geometry.y
+    header["end"] = header["surface"] - header["final_depth"]
+
+    return _util.finalize_result(header, read_geometry, drop_all_missing)
+
+
+def read_data(
+    file: str | Path,
+    bbox: tuple | None = None,
+    bbox_crs: str | int | None = None,
+    read_geometry: bool = True,
+    drop_all_missing: bool = True,
+    sql_filter: str | None = None,
+    **kwargs,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Read the cone penetration test results (the measurements) from a CPT geopackage.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+    bbox : tuple, optional
+        Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
+    bbox_crs : str | int | CRS, optional
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    read_geometry : bool, optional
+        If True, include the geometry column in the result. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
+    sql_filter : str, optional
+        SQL condition appended to the query, e.g. ``"gcs.bro_id = 'CPT1'"``. The string
+        is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        One row per measurement sorted by "bro_id" and "depth". The "depth" column is
+        the penetration length, or the depth if the penetration length is missing. If no
+        measurements are found, the empty result is returned.
+
+    Examples
+    --------
+    >>> data = read_data("cpt.gpkg", sql_filter="gcs.bro_id = 'CPT1'", read_geometry=False)
+
+    """
+    if bbox is not None:
+        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+
+    data = _queries.run_query(
+        file, CPT, "get_data", sql_filter=sql_filter, bbox=bbox, **kwargs
+    )
+    if data.empty:
+        return data
+
+    data = data.sort_values(["bro_id", "depth"], ignore_index=True)
+    return _util.finalize_result(data, read_geometry, drop_all_missing)
+
+
+def read_zero_load_measurements(
+    file: str | Path,
+    bbox: tuple | None = None,
+    bbox_crs: str | int | None = None,
+    read_geometry: bool = True,
+    drop_all_missing: bool = True,
+    sql_filter: str | None = None,
+    **kwargs,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Read the zero load measurements (sensor values before and after the CPT) from a CPT
+    geopackage.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+    bbox : tuple, optional
+        Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
+    bbox_crs : str | int | CRS, optional
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    read_geometry : bool, optional
+        If True, include the geometry column in the result. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
+    sql_filter : str, optional
+        SQL condition appended to the query, e.g. ``"gcs.bro_id = 'CPT1'"``. The string
+        is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        One row per zero load measurement with "bro_id" and a "<sensor>_before" and
+        "<sensor>_after" column per sensor.
+
+    Examples
+    --------
+    >>> zero_load = read_zero_load_measurements("cpt.gpkg", read_geometry=False)
+
+    """
+    if bbox is not None:
+        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+
+    result = _queries.run_query(
+        file,
+        CPT,
+        "get_zero_load_measurements",
+        sql_filter=sql_filter,
+        bbox=bbox,
+        **kwargs,
+    )
+    if result.empty:
+        return result
+    return _util.finalize_result(result, read_geometry, drop_all_missing)
+
+
+def read_dissipation_test_result(
+    file: str | Path,
+    bbox: tuple | None = None,
+    bbox_crs: str | int | None = None,
+    read_geometry: bool = True,
+    drop_all_missing: bool = True,
+    sql_filter: str | None = None,
+    **kwargs,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Read the dissipation test results from a CPT geopackage.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+    bbox : tuple, optional
+        Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
+    bbox_crs : str | int | CRS, optional
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    read_geometry : bool, optional
+        If True, include the geometry column in the result. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
+    sql_filter : str, optional
+        SQL condition appended to the query, e.g. ``"gcs.bro_id = 'CPT1'"``. The string
+        is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        One row per dissipation test measurement, sorted by "bro_id" and "penetration_length"
+        (the length at which the test was done).
+
+    Examples
+    --------
+    >>> dissipation = read_dissipation_test_result("cpt.gpkg", read_geometry=False)
+
+    """
+    if bbox is not None:
+        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+
+    result = _queries.run_query(
+        file,
+        CPT,
+        "get_dissipation_test_results",
+        sql_filter=sql_filter,
+        bbox=bbox,
+        **kwargs,
+    )
+    if result.empty:
+        return result
+
+    result = result.sort_values(["bro_id", "penetration_length"], ignore_index=True)
+    return _util.finalize_result(result, read_geometry, drop_all_missing)
+
+
+def read_cpt_geopackage(
+    file: str | Path,
+    bro_ids: str | list | None = None,
+    bbox: tuple | None = None,
+    bbox_crs: str | int | CRS | None = None,
+    **kwargs,
+) -> Collection:
+    """
+    Read a CPT geopackage into a :class:`~geost.base.Collection` with the measurements
+    as data and the CPT header as header. All CPTs must share one vertical datum. CPTs
+    without a surface level are dropped from both tables.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+    bro_ids : str | list, optional
+        CPT ID or IDs to read. If None, all CPTs are read. The default is None.
+    bbox : tuple, optional
+        Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
+    bbox_crs : str | int | CRS, optional
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`read_header` and :func:`read_data`, e.g.
+        `drop_all_missing`.
+
+    Returns
+    -------
+    :class:`~geost.base.Collection`
+        Collection with the measurements as data and the header as header.
+
+    Examples
+    --------
+    >>> collection = read_cpt_geopackage("cpt.gpkg")
+    >>> collection = read_cpt_geopackage("cpt.gpkg", bro_ids=["CPT1", "CPT2"])
+
+    """
+    if bro_ids is not None:
+        if isinstance(bro_ids, str):
+            sql_filter = f"gcs.bro_id = '{bro_ids}'"
+        elif len(bro_ids) == 1:
+            sql_filter = f"gcs.bro_id = '{str(bro_ids[0])}'"
+        else:
+            sql_filter = f"gcs.bro_id IN {tuple([str(b) for b in bro_ids])}"
+    else:
+        sql_filter = None
+
+    header = read_header(
+        file, sql_filter=sql_filter, bbox=bbox, bbox_crs=bbox_crs, **kwargs
+    )
+    data = read_data(
+        file,
+        sql_filter=sql_filter,
+        bbox=bbox,
+        bbox_crs=bbox_crs,
+        read_geometry=False,
+        **kwargs,
+    )
+
+    # Drop the missing surface rows to avoid validation errors and warnings
+    return Collection(
+        data.dropna(subset="surface").reset_index(drop=True),
+        header=header.dropna(subset="surface").reset_index(drop=True),
+    )

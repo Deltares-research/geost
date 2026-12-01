@@ -87,13 +87,7 @@ def read_header(
     header["y"] = header.geometry.y
     header["end"] = header["surface"] - header["final_depth_boring"]
 
-    if drop_all_missing:
-        header = header.dropna(axis="columns", how="all")
-
-    if not read_geometry:
-        header = header.drop(columns="geometry")
-
-    return header
+    return _util.finalize_result(header, read_geometry, drop_all_missing)
 
 
 def read_layers(
@@ -178,13 +172,7 @@ def read_layers(
         ["bro_id", "upper_boundary"], ignore_index=True
     )
 
-    if not read_geometry:
-        layers = layers.drop(columns="geometry")
-
-    if drop_all_missing:
-        layers = layers.dropna(axis="columns", how="all")
-
-    return layers
+    return _util.finalize_result(layers, read_geometry, drop_all_missing)
 
 
 def _read_undescribed_layers(
@@ -277,10 +265,7 @@ def read_groundwater_levels(
         subset=["groundwater_level", "ghg", "glg"], how="all"
     ).reset_index(drop=True)
 
-    if not read_geometry:
-        result = result.drop(columns="geometry")
-
-    return result
+    return _util.finalize_result(result, read_geometry)
 
 
 def read_fraction_distributions(

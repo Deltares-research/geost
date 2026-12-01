@@ -96,3 +96,19 @@ layers = bhrg.read_layers(
 groundwater = bhrg.read_groundwater_levels("data/bro/bhrg.gpkg")
 fractions = bhrg.read_fraction_distributions("data/bro/bhrg.gpkg", kind="standard")
 ```
+
+CPT GeoPackages are read in the same way with {func}`geost.read_cpt_geopackage`, which returns
+a Collection with the measurements as data. The individual tables, including the zero load
+measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`:
+
+```python
+import geost
+from geost.io.pdok_geopackage import cpt
+
+collection = geost.read_cpt_geopackage("data/bro/cpt.gpkg", bro_ids=["CPT000000012345"])
+
+header = cpt.read_header("data/bro/cpt.gpkg")
+data = cpt.read_data("data/bro/cpt.gpkg", sql_filter="gcs.bro_id = 'CPT000000012345'")
+zero_load = cpt.read_zero_load_measurements("data/bro/cpt.gpkg")
+dissipation = cpt.read_dissipation_test_result("data/bro/cpt.gpkg")
+```
