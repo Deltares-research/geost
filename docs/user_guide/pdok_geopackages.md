@@ -1,0 +1,98 @@
+# BRO datasets from PDOK
+
+The BRO publishes complete datasets as GeoPackages on [PDOK](https://www.pdok.nl). GeoST can
+download these for you, either from the command line or from Python. Working with a local
+GeoPackage is much faster than requesting objects one by one from the BRO API, and allows
+filtering on a bounding box or BRO id while reading.
+
+## Available datasets
+
+| Dataset                    | Type     | Command                           |
+| -------------------------- | -------- | --------------------------------- |
+| Geotechnical boreholes     | `BHR-GT` | `geost download-bhrgt-geopackage` |
+| Geological boreholes       | `BHR-G`  | `geost download-bhrg-geopackage`  |
+| Pedological boreholes      | `BHR-P`  | `geost download-bhrp-geopackage`  |
+| Cone penetration tests     | `CPT`    | `geost download-cpt-geopackage`   |
+| Soil face research (wall)  | `SFR`    | `geost download-sfr-geopackage`   |
+
+## Command line
+
+Installing GeoST also installs the `geost` command. Every download command takes the output
+directory as argument:
+
+```
+geost download-bhrg-geopackage data/bro
+```
+
+The download link is looked up in the PDOK ATOM feed, the file is downloaded to the output
+directory (created if needed) and, if it is a zip file, the `.gpkg` is extracted.
+Afterwards an index on `bro_id` is created to speed up queries (not for SFR). Use
+`geost --help` or `geost <command> --help` to list all commands and options.
+
+| Option                             | Description                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `--write-foreign-key-index`, `-fk` | Also write indices on all foreign keys (not available for SFR).                          |
+| `--keep-zip-file`, `-k`            | Keep the downloaded zip after extraction (not available for BHR-G).                      |
+| `--timeout`, `-t`                  | Timeout in seconds for the download request. Default is 60.                              |
+| `--chunk-size`, `-c`               | Size in bytes of the chunks used to stream the download. Default is 1 MiB (32 MiB for CPT). |
+
+```
+geost download-cpt-geopackage data/bro -fk -k -t 120
+```
+
+```{note}
+The files can be large, so make sure you have enough disk space. Increase the timeout when
+your connection is slow.
+```
+
+## Python
+
+The same functionality is available from Python:
+
+```python
+from geost.download import pdok_geopackage
+
+gpkg = pdok_geopackage.download("BHR-G", "data/bro")  # returns the path to the .gpkg
+pdok_geopackage.create_bro_index(
+    gpkg,
+    'CREATE INDEX IF NOT EXISTS "idx_bro_id" ON "borehole_research" ("bro_id")',
+)
+pdok_geopackage.write_fk_index(gpkg)  # optional
+```
+
+## Reading a downloaded GeoPackage
+
+BHR-G GeoPackages can be read directly into a GeoST {class}`~geost.base.Collection`, with
+optional filtering on BRO ids and/or a bounding box:
+
+```python
+import geost
+
+collection = geost.read_bhrg_geopackage("data/bro/bhrg.gpkg")
+
+# Only read what you need
+collection = geost.read_bhrg_geopackage(
+    "data/bro/bhrg.gpkg",
+    bbox=(120_000, 480_000, 125_000, 485_000),
+    bbox_crs=28992,  # Geopackage CRS is ETRS89
+)
+collection = geost.read_bhrg_geopackage(
+    "data/bro/bhrg.gpkg", bro_ids=["BHR000000012345"]
+)
+```
+
+For more control, the individual tables can be read with the functions in
+`geost.io.pdok_geopackage.bhrg`:
+
+```python
+from geost.io.pdok_geopackage import bhrg
+
+header = bhrg.read_header(
+    "data/bro/bhrg.gpkg", bbox=(120_000, 480_000, 125_000, 485_000), bbox_crs=28992
+)
+layers = bhrg.read_layers(
+    "data/bro/bhrg.gpkg", sql_filter="br.bro_id = 'BHR000000012345'"
+)
+groundwater = bhrg.read_groundwater_levels("data/bro/bhrg.gpkg")
+fractions = bhrg.read_fraction_distributions("data/bro/bhrg.gpkg", kind="standard")
+```

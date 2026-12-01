@@ -77,6 +77,21 @@ GIS vector files
    io.Geopackage
 
 
+BHR-G PDOK geopackage
+---------------------
+.. currentmodule:: geost.io.pdok_geopackage.bhrg
+
+.. autosummary::
+   :toctree: generated/
+
+   read_header
+   read_layers
+   read_groundwater_levels
+   read_fraction_distributions
+
+.. currentmodule:: geost
+
+
 Data in binary format (e.g. pickle)
 ------------------------------------
 .. autosummary::
