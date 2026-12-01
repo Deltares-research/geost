@@ -26,7 +26,9 @@ def read_header(
 ) -> gpd.GeoDataFrame | pd.DataFrame:
     """
     Read the borehole header from a BHR-G geopackage. The geometry is the standardized
-    location of each borehole, in the CRS of the geopackage.
+    location of each borehole, in the CRS of the geopackage. The columns "x" and "y"
+    (from the geometry) and "end" (the surface level minus "final_depth_boring") are
+    added to the result.
 
     Parameters
     ----------
@@ -35,18 +37,36 @@ def read_header(
     bbox : tuple, optional
         Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
     bbox_crs : str | int | CRS, optional
-        CRS of the bbox. The default is None.
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
     read_geometry : bool, optional
-        If True, include the geometry column in the result. The default is True.
+        If True, include the geometry column in the result and return a GeoDataFrame.
+        Otherwise a DataFrame is returned. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
     sql_filter : str, optional
         SQL condition appended to the query, e.g. ``"bro_id IN ('BHR1', 'BHR2')"``.
         Table aliases are defined in ``bhrg.sql`` (``br`` = borehole_research). The
         string is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
 
     Returns
     -------
     gpd.GeoDataFrame | pd.DataFrame
-        One row per borehole.
+        One row per borehole. If no boreholes are found, the empty result is returned.
+
+    Examples
+    --------
+    Read all boreholes within a bounding box given in RD New (EPSG:28992):
+
+    >>> header = read_header("bhrg.gpkg", bbox=(100000, 450000, 110000, 460000))
+
+    Read a single borehole without its geometry:
+
+    >>> header = read_header(
+    ...     "bhrg.gpkg", sql_filter="bro_id = 'BHR1'", read_geometry=False
+    ... )
 
     """
     if bbox is not None:
@@ -60,6 +80,9 @@ def read_header(
         bbox=bbox,
         **kwargs,
     )
+    if header.empty:
+        return header
+
     header["x"] = header.geometry.x
     header["y"] = header.geometry.y
     header["end"] = header["surface"] - header["final_depth_boring"]
@@ -67,7 +90,7 @@ def read_header(
     if drop_all_missing:
         header = header.dropna(axis="columns", how="all")
 
-    if not header.empty and not read_geometry:
+    if not read_geometry:
         header = header.drop(columns="geometry")
 
     return header
@@ -104,19 +127,34 @@ def read_layers(
     bbox : tuple, optional
         Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
     bbox_crs : str | int | CRS, optional
-        CRS of the bbox. The default is None.
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
     read_geometry : bool, optional
         If True, include the geometry column in the result. The default is True.
+    drop_all_missing : bool, optional
+        If True, drop columns that only contain missing values. The default is True.
     sql_filter : str, optional
         SQL condition appended to both layer queries, so it may only use columns present
         in both, e.g. ``"bro_id = 'BHR1'"``. The string is not escaped; only use
         trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file` for the described layers.
 
     Returns
     -------
-    pd.DataFrame
+    gpd.GeoDataFrame | pd.DataFrame
         One row per layer (or per soil of a layer) sorted by "bro_id" and
-        "upper_boundary".
+        "upper_boundary". Undescribed intervals are only included for boreholes that
+        have at least one described layer. If no layers are found, the empty result is
+        returned.
+
+    Examples
+    --------
+    Read the layers of one borehole without geometry:
+
+    >>> layers = read_layers(
+    ...     "bhrg.gpkg", sql_filter="bro_id = 'BHR1'", read_geometry=False
+    ... )
 
     """
     if bbox is not None:
@@ -130,15 +168,18 @@ def read_layers(
         bbox=bbox,
         **kwargs,
     )
+    if described.empty:
+        return described
+
     undescribed = _read_undescribed_layers(file)
     undescribed = undescribed[undescribed["bro_id"].isin(described["bro_id"].unique())]
 
-    layers = pd.concat([described, undescribed])
+    layers = pd.concat([described, undescribed]).sort_values(
+        ["bro_id", "upper_boundary"], ignore_index=True
+    )
 
-    if not layers.empty:
-        layers = layers.sort_values(["bro_id", "upper_boundary"], ignore_index=True)
-        if not read_geometry:
-            layers = layers.drop(columns="geometry")
+    if not read_geometry:
+        layers = layers.drop(columns="geometry")
 
     if drop_all_missing:
         layers = layers.dropna(axis="columns", how="all")
@@ -159,6 +200,8 @@ def _read_undescribed_layers(
     sql_filter : str, optional
         SQL condition appended to the query, e.g. ``"br.bro_id = 'BHR1'"``. The string
         is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
 
     Returns
     -------
@@ -185,7 +228,8 @@ def read_groundwater_levels(
     **kwargs,
 ) -> gpd.GeoDataFrame | pd.DataFrame:
     """
-    Read groundwater levels logged in boreholes from the BHR-G geopackage.
+    Read groundwater levels logged in boreholes from the BHR-G geopackage. Boreholes
+    without a groundwater level, "ghg" and "glg" are left out.
 
     Parameters
     ----------
@@ -194,18 +238,25 @@ def read_groundwater_levels(
     bbox : tuple, optional
         Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
     bbox_crs : str | int | CRS, optional
-        CRS of the bbox. The default is None.
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
     read_geometry : bool, optional
         If True, include the geometry column in the result. The default is True.
     sql_filter : str, optional
         SQL condition appended to the query, e.g. ``"br.bro_id = 'BHR1'"``. The string
         is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
 
     Returns
     -------
     gpd.GeoDataFrame | pd.DataFrame
         One row per borehole with columns "bro_id", "groundwater_level" (measured at
         boring), "ghg" and "glg" and "geometry" (if ``read_geometry=True``).
+
+    Examples
+    --------
+    >>> levels = read_groundwater_levels("bhrg.gpkg", read_geometry=False)
 
     """
     if bbox is not None:
@@ -219,13 +270,15 @@ def read_groundwater_levels(
         bbox=bbox,
         **kwargs,
     )
+    if result.empty:
+        return result
 
-    if not result.empty:
-        result = result.dropna(
-            subset=["groundwater_level", "ghg", "glg"], how="all"
-        ).reset_index(drop=True)
-        if not read_geometry:
-            result = result.drop(columns="geometry")
+    result = result.dropna(
+        subset=["groundwater_level", "ghg", "glg"], how="all"
+    ).reset_index(drop=True)
+
+    if not read_geometry:
+        result = result.drop(columns="geometry")
 
     return result
 
@@ -253,18 +306,31 @@ def read_fraction_distributions(
     bbox : tuple, optional
         Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
     bbox_crs : str | int | CRS, optional
-        CRS of the bbox. The default is None.
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
     read_geometry : bool, optional
         If True, include the geometry column in the result. The default is True.
     sql_filter : str, optional
-        SQL condition appended to the query. The default is None.
+        SQL condition appended to the query. The string is not escaped; only use
+        trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
 
     Returns
     -------
-    pd.DataFrame
+    gpd.GeoDataFrame | pd.DataFrame
         One row per analysed interval with columns "bro_id", "upper_boundary",
         "lower_boundary", "determination_method", the basic fractions (smaller than 63 um,
         63 um to 2 mm, larger than 2 mm) and one column per sand class.
+
+    Raises
+    ------
+    ValueError
+        If `kind` is not "standard" or "limited".
+
+    Examples
+    --------
+    >>> fractions = read_fraction_distributions("bhrg.gpkg", kind="limited")
 
     """
     if kind not in ("standard", "limited"):
@@ -281,8 +347,10 @@ def read_fraction_distributions(
         bbox=bbox,
         **kwargs,
     )
+    if result.empty:
+        return result
 
-    if not result.empty and not read_geometry:
+    if not read_geometry:
         result = result.drop(columns="geometry")
 
     return result
@@ -297,32 +365,47 @@ def read_bhrg_geopackage(
 ) -> Collection:
     """
     Read a BHR-G geopackage into a :class:`~geost.base.Collection` with the layers as
-    data. All boreholes must share one vertical datum.
+    data and the borehole header as header. All boreholes must share one vertical datum.
+    Boreholes without a surface level are dropped from both tables.
 
     Parameters
     ----------
     file : str | Path
         Path to the BHR-G geopackage.
     bro_ids : str | list, optional
-        Borehole IDs to read. The default is None.
+        Borehole ID or IDs to read. If None, all boreholes are read. The default is None.
     bbox : tuple, optional
         Bounding box (minx, miny, maxx, maxy) to filter by. The default is None.
     bbox_crs : str | int | CRS, optional
-        CRS of the bbox. The default is None.
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
+        geopackage. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`read_header` and :func:`read_layers`, e.g.
+        `drop_all_missing`.
 
     Returns
     -------
     :class:`~geost.base.Collection`
+        Collection with the layers as data and the header as header.
+
+    Examples
+    --------
+    Read all boreholes:
+
+    >>> collection = read_bhrg_geopackage("bhrg.gpkg")
+
+    Read specific boreholes:
+
+    >>> collection = read_bhrg_geopackage("bhrg.gpkg", bro_ids=["BHR1", "BHR2"])
 
     """
     if bro_ids is not None:
         if isinstance(bro_ids, str):
             sql_filter = f"br.bro_id = '{bro_ids}'"
+        elif len(bro_ids) == 1:
+            sql_filter = f"br.bro_id = '{str(bro_ids[0])}'"
         else:
-            bro_ids = (
-                tuple(bro_ids) if isinstance(bro_ids, list) else tuple(bro_ids.tolist())
-            )
-            sql_filter = f"br.bro_id IN {bro_ids}"
+            sql_filter = f"br.bro_id IN {tuple([str(b) for b in bro_ids])}"
     else:
         sql_filter = None
 
@@ -343,21 +426,3 @@ def read_bhrg_geopackage(
         data.dropna(subset="surface").reset_index(drop=True),
         header=header.dropna(subset="surface").reset_index(drop=True),
     )
-
-
-if __name__ == "__main__":
-    import shapely
-
-    gpkg = r"c:\data\brobhrgvolledigeset.gpkg"
-    bbox = (110_000, 440_000, 120_000, 450_000)
-    bbox_crs = "EPSG:28992"
-    # header = read_header(gpkg)
-    # layers = read_layers(gpkg)
-
-    col = read_bhrg_geopackage(
-        gpkg,
-        bro_ids=["BHR000000383754", "BHR000000467003"],
-        bbox=bbox,
-        bbox_crs=bbox_crs,
-    )
-    print()

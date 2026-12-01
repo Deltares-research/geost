@@ -11,6 +11,17 @@ BRO api
    bro_api_read
 
 
+BRO data from PDOK geopackages
+------------------------------
+.. autosummary::
+   :toctree: generated/
+
+   read_bhrg_geopackage
+
+For more functions per specific geopackage type (CPT,BHR-G, BHR-GT, BHR-P) see the geopackage
+section per file type.
+
+
 Data in tabular format (e.g. csv, parquet)
 ------------------------------------------
 .. autosummary::

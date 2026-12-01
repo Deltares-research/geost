@@ -1,207 +1,274 @@
+import re
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
+import geopandas as gpd
+import numpy as np
+import pandas as pd
 import pytest
+from numpy.testing import assert_array_equal
+from shapely.geometry import Point
 
+from geost.base import Collection
 from geost.io.pdok_geopackage import bhrg
 
+SCHEMA_FILE = Path(__file__).parents[2] / "data" / "pdok_bhrg_schema.sql"
 
-@pytest.fixture
-def bhrg_gpkg(tmp_path):
-    path = tmp_path / "bhrg.gpkg"
+# Only the data tables are taken from the real schema. GDAL creates the geopackage
+# metadata, rtree and sqlite_sequence tables, and borehole_research is written with
+# geopandas so it becomes a real geometry layer.
+TABLE_DDL = re.compile(r'CREATE TABLE "(?P<name>\w+)" \(.*?\n\);', re.DOTALL)
+SKIPPED_TABLES = {"borehole_research"}
+
+
+def load_table_ddl(schema_file: Path) -> str:
+    statements = [
+        m.group(0)
+        for m in TABLE_DDL.finditer(schema_file.read_text(encoding="utf-8"))
+        if m.group("name") not in SKIPPED_TABLES
+    ]
+    return "\n".join(statements)
+
+
+DATA = """
+    INSERT INTO delivered_location (borehole_research_fk, horizontal_positioning_method)
+        VALUES (1, 'RTK'), (2, 'RTK');
+    -- BHR2 has no vertical position, so its surface is missing
+    INSERT INTO delivered_vertical_position (
+        borehole_research_fk, "offset", vertical_datum, vertical_positioning_method
+    ) VALUES (1, 2.0, 'NAP', 'GPS');
+    INSERT INTO boring (
+        borehole_research_fk, final_depth_boring, groundwater_level,
+        boring_start_date, boring_end_date
+    ) VALUES
+        (1, 3.0, 0.5, '2020-01-01', '2020-01-02'),
+        (2, 1.0, NULL, '2020-02-01', '2020-02-02');
+    INSERT INTO borehole_sample_description (borehole_research_fk) VALUES (1), (2);
+    INSERT INTO descriptive_borehole_log (
+        borehole_sample_description_fk,
+        mean_highest_groundwater_level,
+        mean_lowest_groundwater_level
+    ) VALUES (1, 1.0, 2.0), (2, NULL, NULL);
+    INSERT INTO layer (descriptive_borehole_log_fk, upper_boundary, lower_boundary)
+        VALUES (1, 0.0, 1.0), (2, 0.0, 1.0);
+    INSERT INTO soil (layer_fk, soil_name_nen5104)
+        VALUES (1, 'zwak zandige klei'), (2, 'zand');
+    INSERT INTO not_described_interval (
+        descriptive_borehole_log_fk, begin_depth, end_depth, no_description_reason
+    ) VALUES (1, 1.0, 2.0, 'niet beschreven');
+    INSERT INTO fraction_distribution (
+        soil_fk, estimated_mass_proportion_organic_matter
+    ) VALUES (1, 10);
+    INSERT INTO fine_fraction_distribution_organic_soil (
+        fraction_distribution_fk,
+        estimated_mass_proportion_sand,
+        estimated_mass_proportion_silt,
+        estimated_mass_proportion_lutum
+    ) VALUES (1, 20, 30, 50);
+"""
+
+# Bounding boxes around BHR1 only (BHR2 lies at 6E, 53N)
+BBOX_BHR1 = (4.5, 51.5, 5.5, 52.5)
+BBOX_BHR1_RD = (110_000, 430_000, 190_000, 480_000)
+
+
+@pytest.fixture(scope="module")
+def bhrg_gpkg(tmp_path_factory):
+    path = tmp_path_factory.mktemp("bhrg") / "bhrg.gpkg"
+    boreholes = gpd.GeoDataFrame(
+        {
+            "borehole_research_pk": [1, 2],
+            "bro_id": ["BHR1", "BHR2"],
+            "quality_regime": ["IMBRO", "IMBRO"],
+            "nitg_code": [None, None],
+            "uu_code": ["A", "B"],
+        },
+        geometry=[Point(5.0, 52.0), Point(6.0, 53.0)],
+        crs="EPSG:4258",
+    )
+    boreholes.to_file(
+        path,
+        layer="borehole_research",
+        driver="GPKG",
+        geometry_name="standardized_location",
+    )
     with closing(sqlite3.connect(path)) as con:
-        con.executescript("""
-            CREATE TABLE borehole_research (
-                borehole_research_pk INTEGER PRIMNOARY KEY,
-                bro_id TEXT
-            );
-            CREATE TABLE borehole_sample_description (
-                borehole_sample_description_pk INTEGER PRIMARY KEY,
-                borehole_research_fk INTEGER
-            );
-            CREATE TABLE descriptive_borehole_log (
-                descriptive_borehole_log_pk INTEGER PRIMARY KEY,
-                borehole_sample_description_fk INTEGER,
-                mean_highest_groundwater_level REAL,
-                mean_lowest_groundwater_level REAL
-            );
-            CREATE TABLE boring (
-                boring_pk INTEGER PRIMARY KEY,
-                borehole_research_fk INTEGER,
-                groundwater_level REAL
-            );
-            CREATE TABLE not_described_interval (
-                not_described_interval_pk INTEGER PRIMARY KEY,
-                descriptive_borehole_log_fk INTEGER,
-                begin_depth REAL,
-                end_depth REAL,
-                no_description_reason TEXT
-            );
-            CREATE TABLE layer (
-                layer_pk INTEGER PRIMARY KEY,
-                descriptive_borehole_log_fk INTEGER,
-                upper_boundary REAL,
-                upper_boundary_determination TEXT,
-                lower_boundary REAL,
-                lower_boundary_determination TEXT,
-                anthropogenic TEXT,
-                horizon_code TEXT,
-                geological_origin TEXT
-            );
-            CREATE TABLE soil (
-                soil_pk INTEGER PRIMARY KEY,
-                layer_fk INTEGER,
-                soil_name_nen5104 TEXT,
-                geological_soil_name TEXT,
-                geotechnical_soil_name TEXT,
-                gravel_content_class TEXT,
-                organic_matter_content_class TEXT,
-                organic_matter_content_class_nen5104 TEXT,
-                shell_matter_content_class TEXT,
-                carbonate_content_class TEXT,
-                colour TEXT
-            );
-            CREATE TABLE fraction_distribution (
-                fraction_distribution_pk INTEGER PRIMARY KEY,
-                soil_fk INTEGER,
-                estimated_mass_proportion_organic_matter INTEGER
-            );
-            CREATE TABLE fine_fraction_distribution_non_gravelly_mineral_soil (
-                fine_fraction_distribution_non_gravelly_mineral_soil_pk
-                    INTEGER PRIMARY KEY,
-                fraction_distribution_fk INTEGER,
-                estimated_mass_proportion_sand INTEGER,
-                estimated_mass_proportion_silt INTEGER,
-                estimated_mass_proportion_lutum INTEGER
-            );
-            CREATE TABLE fine_fraction_distribution_gravelly_mineral_soil (
-                fine_fraction_distribution_gravelly_mineral_soil_pk INTEGER PRIMARY KEY,
-                fraction_distribution_fk INTEGER,
-                estimated_mass_proportion_sand INTEGER,
-                estimated_mass_proportion_silt INTEGER,
-                estimated_mass_proportion_lutum INTEGER
-            );
-            CREATE TABLE fine_fraction_distribution_organic_soil (
-                fine_fraction_distribution_organic_soil_pk INTEGER PRIMARY KEY,
-                fraction_distribution_fk INTEGER,
-                estimated_mass_proportion_sand INTEGER,
-                estimated_mass_proportion_silt INTEGER,
-                estimated_mass_proportion_lutum INTEGER
-            );
-            CREATE TABLE fine_fraction_distribution_shelly_soil_archive (
-                fine_fraction_distribution_shelly_soil_archive_pk INTEGER PRIMARY KEY,
-                fraction_distribution_fk INTEGER,
-                estimated_mass_proportion_sand INTEGER,
-                estimated_mass_proportion_silt INTEGER,
-                estimated_mass_proportion_lutum INTEGER
-            );
-            CREATE TABLE borehole_sample_analysis (
-                borehole_sample_analysis_pk INTEGER PRIMARY KEY,
-                borehole_research_fk INTEGER
-            );
-            CREATE TABLE investigated_interval (
-                investigated_interval_pk INTEGER PRIMARY KEY,
-                borehole_sample_analysis_fk INTEGER,
-                begin_depth REAL,
-                end_depth REAL
-            );
-            CREATE TABLE particle_size_distribution_determination (
-                particle_size_distribution_determination_pk INTEGER PRIMARY KEY,
-                investigated_interval_fk INTEGER,
-                determination_method TEXT
-            );
-            CREATE TABLE basic_particle_size_distribution (
-                basic_particle_size_distribution_pk INTEGER PRIMARY KEY,
-                particle_size_distribution_determination_fk INTEGER,
-                fraction_smaller63um REAL,
-                fraction63um_to2mm REAL,
-                fraction_larger2mm REAL
-            );
-            CREATE TABLE standard_distribution_fraction63um_to2mm (
-                standard_distribution_fraction63um_to2mm_pk INTEGER PRIMARY KEY,
-                basic_particle_size_distribution_fk INTEGER,
-                fraction63to75um REAL
-            );
-            CREATE TABLE limited_distribution_fraction63um_to2mm (
-                limited_distribution_fraction63um_to2mm_pk INTEGER PRIMARY KEY,
-                basic_particle_size_distribution_fk INTEGER,
-                fraction63to300um REAL
-            );
-
-            INSERT INTO borehole_research VALUES (1, 'BHR1');
-            INSERT INTO borehole_sample_description VALUES (1, 1);
-            INSERT INTO descriptive_borehole_log VALUES (1, 1, 1.0, 2.0);
-            INSERT INTO boring VALUES (1, 1, 0.5);
-            INSERT INTO layer VALUES (1, 1, 0.0, NULL, 1.0, NULL, NULL, NULL, NULL);
-            INSERT INTO soil (soil_pk, layer_fk, soil_name_nen5104)
-                VALUES (1, 1, 'zwak zandige klei');
-            INSERT INTO not_described_interval
-                VALUES (1, 1, 1.0, 2.0, 'niet beschreven');
-            INSERT INTO fraction_distribution VALUES (1, 1, 10);
-            INSERT INTO fine_fraction_distribution_organic_soil
-                VALUES (1, 1, 20, 30, 50);
-            INSERT INTO borehole_sample_analysis VALUES (1, 1);
-            INSERT INTO investigated_interval VALUES (1, 1, 0.0, 1.0);
-            INSERT INTO particle_size_distribution_determination
-                VALUES (1, 1, 'laser');
-            INSERT INTO basic_particle_size_distribution
-                VALUES (1, 1, 40.0, 59.0, 1.0);
-            INSERT INTO standard_distribution_fraction63um_to2mm
-                VALUES (1, 1, 5.0);
-            INSERT INTO limited_distribution_fraction63um_to2mm
-                VALUES (1, 1, 20.0);
-            """)
+        con.executescript(load_table_ddl(SCHEMA_FILE))
+        con.executescript(DATA)
         con.commit()
     return path
 
 
-def test_read_layers_unions_undescribed(bhrg_gpkg):
-    layers = bhrg.read_layers(bhrg_gpkg)
-    assert layers["upper_boundary"].tolist() == [0.0, 1.0]
-    assert layers["soil_name_nen5104"].tolist() == [
-        "zwak zandige klei",
-        "niet beschreven",
-    ]
+@pytest.mark.unittest
+def test_read_header(bhrg_gpkg):
+    header = bhrg.read_header(bhrg_gpkg)
+
+    assert_array_equal(header["bro_id"], ["BHR1", "BHR2"])
+    assert_array_equal(header["x"], [5.0, 6.0])
+    assert_array_equal(header["y"], [52.0, 53.0])
+    assert header.loc[0, "end"] == -1.0
+    assert np.isnan(header.loc[1, "end"])
+    assert "geometry" in header.columns
 
 
-def test_read_layers_fine_fraction_percentages(bhrg_gpkg):
-    layers = bhrg.read_layers(bhrg_gpkg)
-    described = layers.iloc[0]
-    fractions = described[["sand_percentage", "silt_percentage", "lutum_percentage"]]
-    assert fractions.tolist() == [20, 30, 50]
-    assert described["organic_matter_percentage"] == 10
-    assert layers.iloc[1][["sand_percentage", "silt_percentage"]].isna().all()
+@pytest.mark.parametrize("drop_all_missing", [True, False])
+def test_read_header_drop_all_missing(bhrg_gpkg, drop_all_missing):
+    header = bhrg.read_header(bhrg_gpkg, drop_all_missing=drop_all_missing)
+    assert ("nitg_code" in header.columns) is not drop_all_missing
 
 
-def test_read_groundwater_levels(bhrg_gpkg):
-    gw = bhrg.read_groundwater_levels(bhrg_gpkg)
-    assert gw.loc[0, "groundwater_level"] == 0.5
-    assert gw.loc[0, "mean_lowest_groundwater_level"] == 2.0
+@pytest.mark.unittest
+def test_read_header_without_geometry(bhrg_gpkg):
+    header = bhrg.read_header(bhrg_gpkg, read_geometry=False)
+    assert "geometry" not in header.columns
 
 
 @pytest.mark.parametrize(
-    "where, n_rows",
+    "kwargs",
     [
-        ("br.bro_id = 'BHR1'", 1),
-        ("WHERE br.bro_id IN ('BHR1', 'BHR2')", 1),
-        ("br.bro_id = 'other'", 0),
+        {"sql_filter": "br.bro_id = 'BHR1'"},
+        {"sql_filter": "WHERE br.bro_id = 'BHR1'"},
+        {"bbox": BBOX_BHR1},
+        {"bbox": BBOX_BHR1_RD, "bbox_crs": 28992},
     ],
 )
-def test_where_filter(bhrg_gpkg, where, n_rows):
-    assert len(bhrg.read_groundwater_levels(bhrg_gpkg, where=where)) == n_rows
-    assert len(bhrg.read_layers(bhrg_gpkg, where=where)) == 2 * n_rows
+def test_read_header_filters(bhrg_gpkg, kwargs):
+    header = bhrg.read_header(bhrg_gpkg, **kwargs)
+    assert_array_equal(header["bro_id"], ["BHR1"])
 
 
+@pytest.mark.unittest
+def test_read_header_empty_result(bhrg_gpkg):
+    header = bhrg.read_header(bhrg_gpkg, sql_filter="br.bro_id = 'other'")
+    assert header.empty
+
+
+@pytest.mark.unittest
+def test_read_layers_unions_undescribed(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'BHR1'")
+
+    assert_array_equal(layers["upper_boundary"], [0.0, 1.0])
+    assert_array_equal(
+        layers["soil_name_nen5104"], ["zwak zandige klei", "niet beschreven"]
+    )
+
+
+@pytest.mark.unittest
+def test_read_layers_sorted_by_bro_id_and_upper_boundary(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg)
+
+    assert_array_equal(layers["bro_id"], ["BHR1", "BHR1", "BHR2"])
+    assert_array_equal(layers["upper_boundary"], [0.0, 1.0, 0.0])
+
+
+@pytest.mark.unittest
+def test_read_layers_fraction_percentages(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg)
+
+    cols = ["sand_perc", "silt_perc", "lutum_perc"]
+    assert_array_equal(layers.iloc[0][cols], [20, 30, 50])
+    assert layers.iloc[0]["organic_matter_perc"] == 10
+    assert layers.iloc[1][cols].isna().all()
+
+
+@pytest.mark.unittest
+def test_read_layers_undescribed_only_for_described_boreholes(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'BHR2'")
+
+    assert_array_equal(layers["bro_id"], ["BHR2"])
+    assert "niet beschreven" not in layers["soil_name_nen5104"].values
+
+
+@pytest.mark.parametrize("read_geometry", [True, False])
+def test_read_layers_read_geometry(bhrg_gpkg, read_geometry):
+    layers = bhrg.read_layers(bhrg_gpkg, read_geometry=read_geometry)
+    assert ("geometry" in layers.columns) is read_geometry
+
+
+@pytest.mark.parametrize("drop_all_missing", [True, False])
+def test_read_layers_drop_all_missing(bhrg_gpkg, drop_all_missing):
+    layers = bhrg.read_layers(bhrg_gpkg, drop_all_missing=drop_all_missing)
+    assert ("anthropogenic" in layers.columns) is not drop_all_missing
+
+
+@pytest.mark.unittest
 @pytest.mark.parametrize(
-    "kind, column", [("standard", "fraction63to75um"), ("limited", "fraction63to300um")]
+    "kwargs", [{"bbox": BBOX_BHR1}, {"bbox": BBOX_BHR1_RD, "bbox_crs": 28992}]
 )
-def test_read_fraction_distributions(bhrg_gpkg, kind, column):
-    fractions = bhrg.read_fraction_distributions(bhrg_gpkg, kind=kind)
-    assert column in fractions.columns
-    assert not any(c.endswith(("_pk", "_fk")) for c in fractions.columns)
-    assert fractions.loc[0, "fraction_smaller63um"] == 40.0
+def test_read_layers_bbox(bhrg_gpkg, kwargs):
+    layers = bhrg.read_layers(bhrg_gpkg, **kwargs)
+    assert_array_equal(layers["bro_id"].unique(), ["BHR1"])
 
 
+@pytest.mark.unittest
+def test_read_layers_empty_result(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'other'")
+    assert layers.empty
+
+
+@pytest.mark.unittest
+def test_read_groundwater_levels(bhrg_gpkg):
+    gw = bhrg.read_groundwater_levels(bhrg_gpkg)
+
+    # BHR2 has no groundwater information at all and is dropped
+    assert_array_equal(gw["bro_id"], ["BHR1"])
+    assert gw.loc[0, "groundwater_level"] == 0.5
+    assert gw.loc[0, "ghg"] == 1.0
+    assert gw.loc[0, "glg"] == 2.0
+
+
+@pytest.mark.parametrize("read_geometry", [True, False])
+def test_read_groundwater_levels_read_geometry(bhrg_gpkg, read_geometry):
+    gw = bhrg.read_groundwater_levels(bhrg_gpkg, read_geometry=read_geometry)
+    assert ("geometry" in gw.columns) is read_geometry
+
+
+@pytest.mark.unittest
+def test_read_groundwater_levels_empty_result(bhrg_gpkg):
+    gw = bhrg.read_groundwater_levels(bhrg_gpkg, sql_filter="br.bro_id = 'other'")
+    assert gw.empty
+
+
+@pytest.mark.parametrize("kind", ["standard", "limited"])
+def test_read_fraction_distributions_without_data_returns_empty(bhrg_gpkg, kind):
+    result = bhrg.read_fraction_distributions(bhrg_gpkg, kind=kind)
+    assert result.empty
+
+
+@pytest.mark.unittest
 def test_read_fraction_distributions_invalid_kind(bhrg_gpkg):
     with pytest.raises(ValueError, match="kind"):
         bhrg.read_fraction_distributions(bhrg_gpkg, kind="other")
+
+
+@pytest.mark.unittest
+def test_read_bhrg_geopackage_returns_collection(bhrg_gpkg):
+    collection = bhrg.read_bhrg_geopackage(bhrg_gpkg)
+
+    assert isinstance(collection, Collection)
+    # BHR2 has no surface and is dropped
+    assert_array_equal(collection.header["bro_id"], ["BHR1"])
+    assert_array_equal(collection.data["bro_id"].unique(), ["BHR1"])
+
+
+@pytest.mark.parametrize(
+    "bro_ids",
+    [
+        "BHR1",
+        ["BHR1"],
+        ["BHR1", "BHR2"],
+        np.array(["BHR1", "BHR2"]),
+        pd.Series(["BHR1", "BHR2"]),
+    ],
+    ids=["str", "single-element list", "list", "ndarray", "series"],
+)
+def test_read_bhrg_geopackage_bro_ids(bhrg_gpkg, bro_ids):
+    collection = bhrg.read_bhrg_geopackage(bhrg_gpkg, bro_ids=bro_ids)
+    assert_array_equal(collection.header["bro_id"], ["BHR1"])
+
+
+@pytest.mark.unittest
+def test_read_bhrg_geopackage_bbox(bhrg_gpkg):
+    collection = bhrg.read_bhrg_geopackage(bhrg_gpkg, bbox=BBOX_BHR1_RD, bbox_crs=28992)
+    assert_array_equal(collection.header["bro_id"], ["BHR1"])

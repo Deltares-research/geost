@@ -1,5 +1,6 @@
 import geopandas as gpd
 import pytest
+from numpy.testing import assert_array_almost_equal
 from pyproj import CRS
 from shapely.geometry import Point
 
@@ -48,20 +49,13 @@ def test_convert_bbox_layer_without_crs_returns_bbox(gpkg_no_crs):
 
 
 @pytest.mark.unittest
-def test_convert_bbox_encloses_original_area(gpkg):
+def test_convert_bbox(gpkg):
     bbox_wgs84 = (5.0, 52.0, 5.1, 52.1)
     result = convert_bbox(bbox_wgs84, 4326, gpkg, "points")
-
-    assert result[0] < result[2]
-    assert result[1] < result[3]
-
-    corners = gpd.GeoSeries.from_xy(
-        [result[0], result[2]], [result[1], result[3]], crs=28992
-    ).to_crs(4326)
-    assert corners.x.iloc[0] <= bbox_wgs84[0]
-    assert corners.x.iloc[1] >= bbox_wgs84[2]
-    assert corners.y.iloc[0] <= bbox_wgs84[1]
-    assert corners.y.iloc[1] >= bbox_wgs84[3]
+    assert_array_almost_equal(
+        result,
+        [128410.08537081015, 445774.6424041781, 135321.21812639208, 456932.2450659604],
+    )
 
 
 @pytest.mark.unittest
