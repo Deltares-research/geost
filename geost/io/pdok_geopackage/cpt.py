@@ -1,5 +1,7 @@
+import sqlite3
+from contextlib import closing
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import geopandas as gpd
 import pandas as pd
@@ -12,6 +14,14 @@ if TYPE_CHECKING:
 
 CPT = "cpt"
 GEOMETRY_LAYER = "geotechnical_cpt_survey"
+PARAMETERS_TABLE = "parameters"
+# Columns of the "parameters" table that are not selectable measured parameters
+NON_PARAMETER_COLUMNS = {
+    "parameters_pk",
+    "cone_penetrometer_survey_fk",
+    "penetration_length",
+    "depth",
+}
 
 
 def read_header(
@@ -250,11 +260,42 @@ def read_dissipation_test_result(
     return _util.finalize_result(result, read_geometry, drop_all_missing)
 
 
+def list_available_parameters(file: str | Path) -> list[str]:
+    """
+    List the parameters that can be used as ``with_parameters`` in
+    :func:`read_cpt_geopackage`. These are the columns of the "parameters" table of the
+    geopackage, excluding keys and the always-read "penetration_length" and "depth".
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CPT geopackage.
+
+    Returns
+    -------
+    list[str]
+        Parameter names in table order.
+
+    Examples
+    --------
+    >>> list_available_parameters("cpt.gpkg")
+    ['elapsed_time', 'cone_resistance', ...]
+
+    """
+    with closing(sqlite3.connect(file)) as con:
+        columns = [
+            row[1] for row in con.execute(f"PRAGMA table_info({PARAMETERS_TABLE})")
+        ]
+    return [c for c in columns if c not in NON_PARAMETER_COLUMNS]
+
+
 def read_cpt_geopackage(
     file: str | Path,
     bro_ids: str | list | None = None,
     bbox: tuple | None = None,
     bbox_crs: str | int | CRS | None = None,
+    with_parameters: str | list[str] | None = None,
+    parameter_match: Literal["all", "any"] = "all",
     **kwargs,
 ) -> Collection:
     """
@@ -273,6 +314,15 @@ def read_cpt_geopackage(
     bbox_crs : str | int | CRS, optional
         CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
         geopackage. The default is None.
+    with_parameters : str | list[str], optional
+        Only read CPTs for which these parameters are registered as measured in the
+        "parameters" table of the geopackage, e.g. ``["cone_resistance",
+        "friction_ratio"]``. All measured columns of the selected CPTs are returned. The
+        default is None, which reads all CPTs. See :func:`list_available_parameters` for
+        the options.
+    parameter_match : {"all", "any"}, optional
+        If "all", a CPT must have all ``with_parameters``; if "any", at least one. The
+        default is "all".
     **kwargs
         Keyword arguments passed to :func:`read_header` and :func:`read_data`, e.g.
         `drop_all_missing`.
@@ -286,6 +336,9 @@ def read_cpt_geopackage(
     --------
     >>> collection = read_cpt_geopackage("cpt.gpkg")
     >>> collection = read_cpt_geopackage("cpt.gpkg", bro_ids=["CPT1", "CPT2"])
+    >>> collection = read_cpt_geopackage(
+    ...     "cpt.gpkg", with_parameters=["cone_resistance", "pore_pressure_u2"]
+    ... )
 
     """
     if bro_ids is not None:
@@ -298,6 +351,16 @@ def read_cpt_geopackage(
     else:
         sql_filter = None
 
+    if with_parameters is not None:
+        parameter_filter = _util.build_parameter_filter(
+            with_parameters, list_available_parameters(file), parameter_match
+        )
+        sql_filter = (
+            parameter_filter
+            if sql_filter is None
+            else f"({sql_filter}) AND {parameter_filter}"
+        )
+
     header = read_header(
         file, sql_filter=sql_filter, bbox=bbox, bbox_crs=bbox_crs, **kwargs
     )
@@ -309,6 +372,9 @@ def read_cpt_geopackage(
         read_geometry=False,
         **kwargs,
     )
+
+    if header.empty or data.empty:
+        raise ValueError("No CPTs found for the given filters.")
 
     # Drop the missing surface rows to avoid validation errors and warnings
     return Collection(

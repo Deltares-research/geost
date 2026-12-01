@@ -49,6 +49,9 @@ DATA = """
         (1, 2.0, 1.9, 5.0),
         (1, NULL, 1.0, 3.0),
         (2, 1.0, 1.0, 4.0);
+    INSERT INTO parameters (
+        cone_penetrometer_survey_fk, cone_resistance, friction_ratio, pore_pressure_u2
+    ) VALUES (1, 'ja', 'ja', 'nee'), (2, 'ja', 'nee', 'ja');
     INSERT INTO cone_penetrometer (cone_penetrometer_survey_fk) VALUES (1), (2);
     INSERT INTO zero_load_measurement (
         cone_penetrometer_fk, cone_resistance_before, cone_resistance_after,
@@ -262,6 +265,16 @@ def test_read_dissipation_test_result(cpt_gpkg):
 
 
 @pytest.mark.unittest
+def test_list_available_parameters(cpt_gpkg):
+    parameters = cpt.list_available_parameters(cpt_gpkg)
+    assert "cone_resistance" in parameters
+    assert "pore_pressure_u2" in parameters
+    assert not {"parameters_pk", "cone_penetrometer_survey_fk", "depth"} & set(
+        parameters
+    )
+
+
+@pytest.mark.unittest
 def test_read_cpt_geopackage(cpt_gpkg):
     collection = cpt.read_cpt_geopackage(cpt_gpkg)
 
@@ -276,3 +289,50 @@ def test_read_cpt_geopackage(cpt_gpkg):
 def test_read_cpt_geopackage_bro_ids(cpt_gpkg, bro_ids):
     collection = cpt.read_cpt_geopackage(cpt_gpkg, bro_ids=bro_ids)
     assert_array_equal(collection.header["bro_id"], ["CPT1"])
+
+
+@pytest.mark.unittest
+@pytest.mark.parametrize(
+    "with_parameters, match",
+    [
+        ("friction_ratio", "all"),
+        (["cone_resistance", "friction_ratio"], "all"),
+        (["pore_pressure_u2", "friction_ratio"], "any"),
+    ],
+)
+def test_read_cpt_geopackage_with_parameters(cpt_gpkg, with_parameters, match):
+    collection = cpt.read_cpt_geopackage(
+        cpt_gpkg, with_parameters=with_parameters, parameter_match=match
+    )
+    assert_array_equal(collection.header["bro_id"], ["CPT1"])
+    assert set(collection.data["bro_id"]) == {"CPT1"}
+
+
+@pytest.mark.unittest
+def test_read_cpt_geopackage_with_parameters_and_bro_ids(cpt_gpkg):
+    with pytest.raises(ValueError, match="No CPTs found"):
+        cpt.read_cpt_geopackage(
+            cpt_gpkg, bro_ids="CPT1", with_parameters="pore_pressure_u2"
+        )
+
+
+@pytest.mark.unittest
+def test_read_cpt_geopackage_with_parameters_no_match(cpt_gpkg):
+    with pytest.raises(ValueError, match="No CPTs found"):
+        cpt.read_cpt_geopackage(
+            cpt_gpkg, with_parameters=["pore_pressure_u2", "friction_ratio"]
+        )
+
+
+@pytest.mark.unittest
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"with_parameters": "bogus"}, "Invalid parameter"),
+        ({"with_parameters": []}, "at least one"),
+        ({"with_parameters": "friction_ratio", "parameter_match": "x"}, "all' or 'any"),
+    ],
+)
+def test_read_cpt_geopackage_with_parameters_invalid(cpt_gpkg, kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        cpt.read_cpt_geopackage(cpt_gpkg, **kwargs)

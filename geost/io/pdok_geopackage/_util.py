@@ -36,6 +36,57 @@ def finalize_result(
     return result
 
 
+def build_parameter_filter(
+    parameters: str | list[str],
+    valid_parameters: set[str] | frozenset[str],
+    match: str = "all",
+    survey_key: str = "cps.cone_penetrometer_survey_pk",
+) -> str:
+    """
+    Build an SQL condition selecting surveys for which the given parameters are marked
+    as measured ("ja") in the "parameters" table.
+
+    Parameters
+    ----------
+    parameters : str | list[str]
+        Parameter name(s), i.e. column names of the "parameters" table.
+    valid_parameters : set[str]
+        Allowed parameter names. Names are interpolated in SQL, so they are validated.
+    match : str, optional
+        "all" if every parameter must be measured, "any" if at least one. The default
+        is "all".
+    survey_key : str, optional
+        Column of the query referring to the primary key of the cone penetrometer
+        survey. The default is "cps.cone_penetrometer_survey_pk".
+
+    Returns
+    -------
+    str
+        SQL condition.
+
+    """
+    if isinstance(parameters, str):
+        parameters = [parameters]
+    parameters = list(parameters)
+    if not parameters:
+        raise ValueError("'with_parameters' must contain at least one parameter.")
+    invalid = sorted(set(parameters) - set(valid_parameters))
+    if invalid:
+        raise ValueError(
+            f"Invalid parameter(s) {invalid}. Valid parameters: "
+            f"{sorted(valid_parameters)}"
+        )
+    if match not in ("all", "any"):
+        raise ValueError(f"'parameter_match' must be 'all' or 'any', got '{match}'.")
+
+    operator = " AND " if match == "all" else " OR "
+    conditions = operator.join(f"p.{name} = 'ja'" for name in dict.fromkeys(parameters))
+    return (
+        "EXISTS (SELECT 1 FROM parameters p "
+        f"WHERE p.cone_penetrometer_survey_fk = {survey_key} AND ({conditions}))"
+    )
+
+
 def get_crs(gpkg: str | Path, layer: str = None) -> str:
     """
     Get the CRS of a geometry layer in a geopackage.
