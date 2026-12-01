@@ -17,6 +17,7 @@ BRO data from PDOK geopackages
    :toctree: generated/
 
    read_bhrg_geopackage
+   read_bhrgt_geopackage
    read_cpt_geopackage
 
 For more functions per specific geopackage type (CPT,BHR-G, BHR-GT, BHR-P) see the geopackage
@@ -89,6 +90,19 @@ BHR-G PDOK geopackage
    read_layers
    read_groundwater_levels
    read_fraction_distributions
+
+
+BHR-GT PDOK geopackage
+----------------------
+.. currentmodule:: geost.io.pdok_geopackage.bhrgt
+
+.. autosummary::
+   :toctree: generated/
+
+   read_header
+   read_layers
+   read_interval_data
+   read_particle_distributions
 
 
 CPT PDOK geopackage

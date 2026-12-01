@@ -4,7 +4,8 @@
 
 **Added**
 - [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) reads BHR-G PDOK geopackages into a `Collection`. Per-table readers are available in `geost.io.pdok_geopackage.bhrg`
-- [`geost.read_cpt_geopackage`](./api_reference/generated/geost.read_cpt_geopackage.rst) reads CPT PDOK geopackages into a `Collection`. Per-table readers, including zero load measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`
+- [`geost.read_cpt_geopackage`](./api_reference/generated/geost.read_cpt_geopackage.rst) reads CPT PDOK geopackages into a `Collection`. Per-table readers, including zero load measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
+- [`geost.read_bhrgt_geopackage`](./api_reference/generated/geost.read_bhrgt_geopackage.rst) reads BHR-GT PDOK geopackages into a `Collection`. Per-table readers, including interval data and particle size distributions, are available in `geost.io.pdok_geopackage.bhrgt`. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
 
 **Deprecated**
 - `geost.io.Geopackage` and `geost.bro.BroCptGeopackage` are deprecated and will be removed in a future version. Use the readers in `geost.io.pdok_geopackage` instead, e.g. [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) (see the [User guide](./user_guide/pdok_geopackages.md))

@@ -62,6 +62,8 @@ pdok_geopackage.write_fk_index(gpkg)  # optional
 
 ## Reading a downloaded GeoPackage
 
+### BHR-G
+
 BHR-G GeoPackages can be read directly into a GeoST {class}`~geost.base.Collection`, with
 optional filtering on BRO ids and/or a bounding box:
 
@@ -97,6 +99,27 @@ groundwater = bhrg.read_groundwater_levels("data/bro/bhrg.gpkg")
 fractions = bhrg.read_fraction_distributions("data/bro/bhrg.gpkg", kind="standard")
 ```
 
+### BHR-GT
+
+BHR-GT GeoPackages are read in the same way with {func}`geost.read_bhrgt_geopackage`. The layers
+include the soil and grain shape properties. Other tables, such as interval data (as a dictionary
+of DataFrames) and particle size distributions, are available in `geost.io.pdok_geopackage.bhrgt`:
+
+```python
+import geost
+from geost.io.pdok_geopackage import bhrgt
+
+collection = geost.read_bhrgt_geopackage("data/bro/bhrgt.gpkg")
+
+intervals = bhrgt.read_interval_data("data/bro/bhrgt.gpkg", read_geometry=False)
+water_content = intervals["water_content"]
+distributions = bhrgt.read_particle_distributions(
+    "data/bro/bhrgt.gpkg", kind="detailed"
+)
+```
+
+### CPT
+
 CPT GeoPackages are read in the same way with {func}`geost.read_cpt_geopackage`, which returns
 a Collection with the measurements as data. The individual tables, including the zero load
 measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`:
@@ -106,6 +129,15 @@ import geost
 from geost.io.pdok_geopackage import cpt
 
 collection = geost.read_cpt_geopackage("data/bro/cpt.gpkg", bro_ids=["CPT000000012345"])
+
+# List the parameters that can be used to filter CPTs
+cpt.list_available_parameters("data/bro/cpt.gpkg")
+
+# Only CPTs that measured these parameters (use parameter_match="any" for at least one)
+collection = geost.read_cpt_geopackage(
+    "data/bro/cpt.gpkg",
+    with_parameters=["cone_resistance", "friction_ratio", "pore_pressure_u2"],
+)
 
 header = cpt.read_header("data/bro/cpt.gpkg")
 data = cpt.read_data("data/bro/cpt.gpkg", sql_filter="gcs.bro_id = 'CPT000000012345'")
