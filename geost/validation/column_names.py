@@ -57,6 +57,7 @@ DEFAULT_POSITIONAL_COLUMNS = {
         "top_diepte",
         "top_depth",
         "upperboundary",
+        "upper_boundary",
         "dep_top",
     },
     "depth": {
@@ -66,6 +67,7 @@ DEFAULT_POSITIONAL_COLUMNS = {
         "basis_diepte",
         "bottom_depth",
         "lowerboundary",
+        "lower_boundary",
         "dep_bot",
         "z",
     },

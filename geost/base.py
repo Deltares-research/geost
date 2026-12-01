@@ -168,7 +168,7 @@ class Collection(AbstractBase):
             f"crs: {self.crs.name if self.crs else None}\n"
             f"vertical datum: {self.vertical_datum.name if self.vertical_datum else None}\n"
         )
-        repr_ = structure_str + columns_str + metadata_str
+        repr_ = f"{structure_str}{columns_str}{metadata_str}"
         return repr_
 
     def _format_positional_columns(self) -> list:  # pragma: no cover
@@ -816,10 +816,10 @@ class Collection(AbstractBase):
                 "Cannot transform horizontal reference because the current CRS of the "
                 "collection is not set. Use the method 'set_crs' to set the CRS first."
             )
-
-        self.data = self.data.gst.transform_coordinates(
-            self.crs, crs, xbot=xbot, ybot=ybot
-        )
+        if self.data.gst.has_xy_columns:
+            self.data = self.data.gst.transform_coordinates(
+                self.crs, crs, xbot=xbot, ybot=ybot
+            )
         self.header = self.header.gst.to_crs(crs)
 
     @_requires_surface
