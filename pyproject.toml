@@ -147,6 +147,7 @@ markers = [
 ]
 filterwarnings = [
     "ignore:.*The GeoST function.*:DeprecationWarning",
+    "ignore:.*The GeoST class.*:DeprecationWarning",
 ]
 
 [tool.coverage.report]

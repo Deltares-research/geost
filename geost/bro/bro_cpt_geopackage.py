@@ -1,3 +1,4 @@
+import warnings
 from enum import StrEnum
 from pathlib import Path
 
@@ -31,6 +32,10 @@ class CptTables(StrEnum):  # pragma: no cover
 
 class BroCptGeopackage:
     """
+    .. deprecated:: 0.6.1
+        `BroCptGeopackage` is deprecated and will be removed in a future version. Use the
+        readers in `geost.io.pdok_geopackage` instead.
+
     Class to handle the Bro CPT Geopackage file for data selections and facilitate making
     combinations between the different data tables in the BRO CPT geopackage.
 
@@ -44,6 +49,12 @@ class BroCptGeopackage:
     """
 
     def __init__(self, gdf: gpd.GeoDataFrame, db: Geopackage):
+        warnings.warn(
+            "The GeoST class BroCptGeopackage is deprecated and will be removed in a "
+            "future version. Please use the readers in geost.io.pdok_geopackage instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.gdf = gdf
         self.db = db
 

@@ -1,5 +1,10 @@
 # Release notes
 
+## v0.6.1
+
+**Deprecated**
+- `geost.io.Geopackage` and `geost.bro.BroCptGeopackage` are deprecated and will be removed in a future version. Use the readers in `geost.io.pdok_geopackage` instead, e.g. [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) (see the [User guide](./user_guide/pdok_geopackages.md))
+
 ## v0.6.0
 
 All model functionality is re-written as an **Xarray extension**. Importing GeoST now
