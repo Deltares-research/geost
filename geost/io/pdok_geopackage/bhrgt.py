@@ -31,6 +31,12 @@ INTERVAL_QUERIES = {
 }
 
 
+def _bbox_sql_filter(file, bbox, bbox_crs, sql_filter):
+    return _util.bbox_sql_filter(
+        file, bbox, bbox_crs, sql_filter, GEOMETRY_LAYER, alias="br"
+    )
+
+
 def read_header(
     file: str | Path,
     bbox: tuple | None = None,
@@ -77,15 +83,15 @@ def read_header(
     >>> header = read_header("bhrgt.gpkg", bbox=(100000, 450000, 110000, 460000))
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     header = _queries.run_query(
         file,
         BHRGT,
         "get_header",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if header.empty:
@@ -149,37 +155,59 @@ def read_layers(
     ... )
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     described = _queries.run_query(
         file,
         BHRGT,
         "get_described_layers",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if described.empty:
         return described
 
-    undescribed = _queries.run_query(
-        file,
-        BHRGT,
-        "get_undescribed_layers",
-        sql_filter=sql_filter,
-        bbox=bbox,
-        **kwargs,
-    )
-    if not undescribed.empty:
-        undescribed = undescribed[
-            undescribed["bro_id"].isin(described["bro_id"].unique())
-        ]
+    undescribed = _read_undescribed_layers(file)
+    undescribed = undescribed[undescribed["bro_id"].isin(described["bro_id"].unique())]
 
     layers = _util.cast_numeric(pd.concat([described, undescribed]), NUMERIC_COLS)
     layers = layers.sort_values(["bro_id", "lower_boundary"], ignore_index=True)
 
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
+
+
+def _read_undescribed_layers(
+    file: str | Path, sql_filter: str | None = None, **kwargs
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Read the intervals without a description from a BHR-GT geopackage.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the BHR-G geopackage.
+    sql_filter : str, optional
+        SQL condition appended to the query, e.g. ``"br.bro_id = 'BHR1'"``. The string
+        is not escaped; only use trusted input. The default is None.
+    **kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per undescribed interval with columns "bro_id", "upper_boundary",
+        "lower_boundary" and "soil_name_nen5104" (the reason for no description).
+
+    """
+    return _queries.run_query(
+        file,
+        BHRGT,
+        "get_undescribed_layers",
+        sql_filter=sql_filter,
+        **kwargs,
+    )
 
 
 def read_interval_data(
@@ -231,14 +259,14 @@ def read_interval_data(
     >>> intervals["water_content"]
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
 
     result = {}
     for key, query in INTERVAL_QUERIES.items():
-        data = _queries.run_query(
-            file, BHRGT, query, sql_filter=sql_filter, bbox=bbox, **kwargs
-        )
+        if no_boreholes:
+            result[key] = pd.DataFrame()
+            continue
+        data = _queries.run_query(file, BHRGT, query, sql_filter=sql_filter, **kwargs)
         if not data.empty:
             data = _util.finalize_result(data, read_geometry, drop_all_missing)
         result[key] = data
@@ -301,15 +329,15 @@ def read_particle_distributions(
     if kind not in ("standard", "detailed"):
         raise ValueError(f"kind must be 'standard' or 'detailed', got '{kind}'.")
 
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     result = _queries.run_query(
         file,
         BHRGT,
         f"get_particle_distributions_{kind}",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if result.empty:
@@ -366,17 +394,15 @@ def read_bhrgt_geopackage(
     else:
         sql_filter = None
 
-    header = read_header(
-        file, sql_filter=sql_filter, bbox=bbox, bbox_crs=bbox_crs, **kwargs
-    )
-    data = read_layers(
-        file,
-        sql_filter=sql_filter,
-        bbox=bbox,
-        bbox_crs=bbox_crs,
-        read_geometry=False,
-        **kwargs,
-    )
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        raise ValueError("No boreholes found for the given filters.")
+
+    header = read_header(file, sql_filter=sql_filter, **kwargs)
+    data = read_layers(file, sql_filter=sql_filter, read_geometry=False, **kwargs)
+
+    if header.empty or data.empty:
+        raise ValueError("No boreholes found for the given filters.")
 
     # Drop the missing surface rows to avoid validation errors and warnings
     return Collection(

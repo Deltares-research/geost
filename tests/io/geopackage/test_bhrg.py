@@ -478,3 +478,21 @@ def test_read_bhrg_geopackage_bbox(bhrg_gpkg):
         bhrg_gpkg, bbox=BBOX_BHR12_RD, bbox_crs=28992
     )
     assert_array_equal(collection.header["bro_id"], ["BHR1", "BHR2"])
+
+
+@pytest.mark.unittest
+def test_read_bhrg_geopackage_bbox_and_bro_ids(bhrg_gpkg):
+    collection = bhrg.read_bhrg_geopackage(
+        bhrg_gpkg, bro_ids=["BHR2", "BHR3"], bbox=BBOX_BHR12
+    )
+    assert_array_equal(collection.header["bro_id"], ["BHR2"])
+    assert set(collection.data["bro_id"]) == {"BHR2"}
+
+
+@pytest.mark.unittest
+def test_empty_bbox_returns_empty(bhrg_gpkg):
+    far_away = (0.0, 40.0, 0.1, 40.1)
+    assert bhrg.read_header(bhrg_gpkg, bbox=far_away).empty
+    assert bhrg.read_layers(bhrg_gpkg, bbox=far_away).empty
+    with pytest.raises(ValueError, match="No boreholes found"):
+        bhrg.read_bhrg_geopackage(bhrg_gpkg, bbox=far_away)

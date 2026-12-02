@@ -4,7 +4,7 @@ from numpy.testing import assert_array_almost_equal
 from pyproj import CRS
 from shapely.geometry import Point
 
-from geost.io.pdok_geopackage._util import convert_bbox, get_crs
+from geost.io.pdok_geopackage._util import combine_sql_filters, convert_bbox, get_crs
 
 BBOX_RD = (100000, 400000, 101000, 401000)
 
@@ -66,3 +66,15 @@ def test_convert_bbox_uses_lon_lat_order(gpkg):
 
     assert 150000 < minx < 160000
     assert 460000 < miny < 470000
+
+
+@pytest.mark.parametrize(
+    "filters, expected",
+    [
+        ((None, ""), None),
+        (("a = 1", None), "(a = 1)"),
+        (("WHERE a = 1", " b = 2 "), "(a = 1) AND (b = 2)"),
+    ],
+)
+def test_combine_sql_filters(filters, expected):
+    assert combine_sql_filters(*filters) == expected

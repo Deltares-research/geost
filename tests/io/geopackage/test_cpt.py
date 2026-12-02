@@ -182,6 +182,24 @@ def test_read_header_empty_result(cpt_gpkg):
 
 
 @pytest.mark.unittest
+def test_read_header_bbox_combined_with_sql_filter(cpt_gpkg):
+    header = cpt.read_header(cpt_gpkg, bbox=BBOX_CPT1, sql_filter="gcs.bro_id = 'CPT1'")
+    assert_array_equal(header["bro_id"], ["CPT1"])
+
+    header = cpt.read_header(cpt_gpkg, bbox=BBOX_CPT1, sql_filter="gcs.bro_id = 'CPT2'")
+    assert header.empty
+
+
+@pytest.mark.unittest
+def test_read_bbox_without_cpts_returns_empty(cpt_gpkg):
+    bbox = (0.0, 0.0, 1.0, 1.0)
+    assert cpt.read_header(cpt_gpkg, bbox=bbox).empty
+    assert cpt.read_data(cpt_gpkg, bbox=bbox).empty
+    with pytest.raises(ValueError, match="No CPTs found"):
+        cpt.read_cpt_geopackage(cpt_gpkg, bbox=bbox)
+
+
+@pytest.mark.unittest
 def test_read_data_sorted_with_depth(cpt_gpkg):
     data = cpt.read_data(cpt_gpkg)
     assert_array_equal(

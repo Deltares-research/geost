@@ -29,6 +29,12 @@ NUMERIC_COLS = [
 ]
 
 
+def _bbox_sql_filter(file, bbox, bbox_crs, sql_filter):
+    return _util.bbox_sql_filter(
+        file, bbox, bbox_crs, sql_filter, GEOMETRY_LAYER, alias="br"
+    )
+
+
 def read_header(
     file: str | Path,
     bbox: tuple | None = None,
@@ -83,15 +89,15 @@ def read_header(
     ... )
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     header = _queries.run_query(
         file,
         BHRG,
         "get_header",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if header.empty:
@@ -166,15 +172,15 @@ def read_layers(
     ... )
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     described = _queries.run_query(
         file,
         BHRG,
         "get_described_layers",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if described.empty:
@@ -261,15 +267,15 @@ def read_groundwater_levels(
     >>> levels = read_groundwater_levels("bhrg.gpkg", read_geometry=False)
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     result = _queries.run_query(
         file,
         BHRG,
         "get_groundwater_levels",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if result.empty:
@@ -335,15 +341,15 @@ def read_fraction_distributions(
     if kind not in ("standard", "limited"):
         raise ValueError(f"kind must be 'standard' or 'limited', got '{kind}'.")
 
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        return pd.DataFrame()
 
     result = _queries.run_query(
         file,
         BHRG,
         f"get_fraction_distributions_{kind}",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if result.empty:
@@ -408,17 +414,15 @@ def read_bhrg_geopackage(
     else:
         sql_filter = None
 
-    header = read_header(
-        file, sql_filter=sql_filter, bbox=bbox, bbox_crs=bbox_crs, **kwargs
-    )
-    data = read_layers(
-        file,
-        sql_filter=sql_filter,
-        bbox=bbox,
-        bbox_crs=bbox_crs,
-        read_geometry=False,
-        **kwargs,
-    )
+    sql_filter, no_boreholes = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_boreholes:
+        raise ValueError("No boreholes found for the given filters.")
+
+    header = read_header(file, sql_filter=sql_filter, **kwargs)
+    data = read_layers(file, sql_filter=sql_filter, read_geometry=False, **kwargs)
+
+    if header.empty or data.empty:
+        raise ValueError("No boreholes found for the given filters.")
 
     # Drop the missing surface rows to avoid validation errors and warnings
     return Collection(

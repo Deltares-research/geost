@@ -62,6 +62,65 @@ def cast_numeric(
     return result
 
 
+def combine_sql_filters(*filters: str | None) -> str | None:
+    """
+    Combine SQL conditions with AND. Empty filters are skipped and a leading "WHERE" is
+    removed.
+
+    Returns
+    -------
+    str | None
+        The combined condition, or None if there are no conditions.
+
+    """
+    conditions = []
+    for sql_filter in filters:
+        if not sql_filter or not sql_filter.strip():
+            continue
+        sql_filter = sql_filter.strip()
+        if sql_filter.upper().startswith("WHERE"):
+            sql_filter = sql_filter[5:].strip()
+        conditions.append(f"({sql_filter})")
+    return " AND ".join(conditions) if conditions else None
+
+
+def search_bro_ids(file, bbox, bbox_crs, geometry_layer) -> list[str]:
+    """Return the bro_ids of the objects within the bbox, using the spatial index."""
+    bbox = convert_bbox(bbox, bbox_crs, file, geometry_layer)
+    objects = gpd.read_file(file, layer=geometry_layer, bbox=bbox, columns=["bro_id"])
+    return objects["bro_id"]
+
+
+def bbox_sql_filter(
+    file, bbox, bbox_crs, sql_filter: str | None, geometry_layer, alias
+) -> tuple[str | None, bool]:
+    """
+    Combine the bbox (resolved to bro_ids first, which is much faster than letting GDAL
+    filter the joined query result) with an existing SQL filter. ``alias`` is the table
+    alias of the "bro_id" column in the queries.
+
+    Returns
+    -------
+    tuple[str | None, bool]
+        The combined SQL filter and whether the bbox contains no objects at all, in which
+        case no query has to be run.
+
+    """
+    if bbox is None:
+        return sql_filter, False
+
+    bro_ids = search_bro_ids(file, bbox, bbox_crs, geometry_layer)
+    if bro_ids.empty:
+        return sql_filter, True
+
+    if len(bro_ids) == 1:
+        bbox_filter = f"{alias}.bro_id = '{bro_ids[0]}'"
+    else:
+        bbox_filter = f"{alias}.bro_id IN {tuple(bro_ids)}"
+
+    return combine_sql_filters(bbox_filter, sql_filter), False
+
+
 def build_parameter_filter(
     parameters: str | list[str],
     valid_parameters: set[str] | frozenset[str],

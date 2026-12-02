@@ -54,6 +54,12 @@ NUMERIC_COLS = [
 ]
 
 
+def _bbox_sql_filter(file, bbox, bbox_crs, sql_filter):
+    return _util.bbox_sql_filter(
+        file, bbox, bbox_crs, sql_filter, GEOMETRY_LAYER, alias="gcs"
+    )
+
+
 def read_header(
     file: str | Path,
     bbox: tuple | None = None,
@@ -99,11 +105,12 @@ def read_header(
     >>> header = read_header("cpt.gpkg", bbox=(100000, 450000, 110000, 460000))
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_cpts = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_cpts:
+        return pd.DataFrame()
 
     header = _queries.run_query(
-        file, CPT, "get_header", sql_filter=sql_filter, bbox=bbox, **kwargs
+        file, CPT, "get_header", sql_filter=sql_filter, **kwargs
     )
     if header.empty:
         return header
@@ -159,12 +166,11 @@ def read_data(
     >>> data = read_data("cpt.gpkg", sql_filter="gcs.bro_id = 'CPT1'", read_geometry=False)
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_cpts = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_cpts:
+        return pd.DataFrame()
 
-    data = _queries.run_query(
-        file, CPT, "get_data", sql_filter=sql_filter, bbox=bbox, **kwargs
-    )
+    data = _queries.run_query(file, CPT, "get_data", sql_filter=sql_filter, **kwargs)
     if data.empty:
         return data
 
@@ -216,15 +222,15 @@ def read_zero_load_measurements(
     >>> zero_load = read_zero_load_measurements("cpt.gpkg", read_geometry=False)
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_cpts = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_cpts:
+        return pd.DataFrame()
 
     result = _queries.run_query(
         file,
         CPT,
         "get_zero_load_measurements",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if result.empty:
@@ -274,15 +280,15 @@ def read_dissipation_test_result(
     >>> dissipation = read_dissipation_test_result("cpt.gpkg", read_geometry=False)
 
     """
-    if bbox is not None:
-        bbox = _util.convert_bbox(bbox, bbox_crs, file, GEOMETRY_LAYER)
+    sql_filter, no_cpts = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_cpts:
+        return pd.DataFrame()
 
     result = _queries.run_query(
         file,
         CPT,
         "get_dissipation_test_results",
         sql_filter=sql_filter,
-        bbox=bbox,
         **kwargs,
     )
     if result.empty:
@@ -387,23 +393,14 @@ def read_cpt_geopackage(
         parameter_filter = _util.build_parameter_filter(
             with_parameters, list_available_parameters(file), parameter_match
         )
-        sql_filter = (
-            parameter_filter
-            if sql_filter is None
-            else f"({sql_filter}) AND {parameter_filter}"
-        )
+        sql_filter = _util.combine_sql_filters(sql_filter, parameter_filter)
 
-    header = read_header(
-        file, sql_filter=sql_filter, bbox=bbox, bbox_crs=bbox_crs, **kwargs
-    )
-    data = read_data(
-        file,
-        sql_filter=sql_filter,
-        bbox=bbox,
-        bbox_crs=bbox_crs,
-        read_geometry=False,
-        **kwargs,
-    )
+    sql_filter, no_cpts = _bbox_sql_filter(file, bbox, bbox_crs, sql_filter)
+    if no_cpts:
+        raise ValueError("No CPTs found for the given filters.")
+
+    header = read_header(file, sql_filter=sql_filter, **kwargs)
+    data = read_data(file, sql_filter=sql_filter, read_geometry=False, **kwargs)
 
     if header.empty or data.empty:
         raise ValueError("No CPTs found for the given filters.")
