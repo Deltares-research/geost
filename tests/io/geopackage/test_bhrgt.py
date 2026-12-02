@@ -36,21 +36,24 @@ def load_table_ddl(schema_file: Path) -> str:
 # - BHR2: layers 0-0.4 and 0.4-3.0.
 # - BHR3: lies outside the bounding boxes and has no vertical position, so its surface is
 #   missing.
+# - BHR4: lies outside the bounding boxes and has three descriptive logs (log 4: "lab",
+#   log 5: "veld", log 6: "lab"), so its bro_id is suffixed per log. Log 6 has a layer
+#   1.0-3.0 and a not described interval 3.0-4.0.
 DATA = {
     "delivered_location": {
-        "borehole_research_fk": [1, 2, 3],
-        "horizontal_positioning_method": ["RTK", "RTK", "RTK"],
+        "borehole_research_fk": [1, 2, 3, 4],
+        "horizontal_positioning_method": ["RTK", "RTK", "RTK", "RTK"],
     },
     "delivered_vertical_position": {
-        "borehole_research_fk": [1, 2],
-        "offset": [1.083, 0.903],
-        "vertical_datum": ["NAP", "NAP"],
-        "vertical_positioning_method": ["GPS", "GPS"],
+        "borehole_research_fk": [1, 2, 4],
+        "offset": [1.083, 0.903, 2.0],
+        "vertical_datum": ["NAP", "NAP", "NAP"],
+        "vertical_positioning_method": ["GPS", "GPS", "GPS"],
     },
     "boring": {
-        "borehole_research_fk": [1, 2, 3],
-        "final_depth_boring": [5.0, 3.0, 1.0],
-        "boring_start_date": ["2020-01-01", "2020-01-02", None],
+        "borehole_research_fk": [1, 2, 3, 4],
+        "final_depth_boring": [5.0, 3.0, 1.0, 4.0],
+        "boring_start_date": ["2020-01-01", "2020-01-02", None, None],
     },
     "bored_interval": {
         "boring_fk": [1, 1, 2],
@@ -76,35 +79,74 @@ DATA = {
         "backfill_material": ["bentoniet", "bentoniet"],
     },
     "borehole_sample_description": {
-        "borehole_research_fk": [1, 2, 3],
+        "borehole_research_fk": [1, 2, 3, 4],
     },
     "descriptive_borehole_log": {
-        "borehole_sample_description_fk": [1, 2, 3],
+        "borehole_sample_description_fk": [1, 2, 3, 4, 4, 4],
+        "description_location": ["veld", "veld", "veld", "lab", "veld", "lab"],
     },
     "layer": {
-        "descriptive_borehole_log_fk": [1, 1, 2, 2, 3],
-        "upper_boundary": [0.0, 0.9, 0.0, 0.4, 0.0],
-        "lower_boundary": [0.9, 3.0, 0.4, 3.0, 1.0],
+        "descriptive_borehole_log_fk": [1, 1, 2, 2, 3, 4, 5, 5, 6],
+        "upper_boundary": [0.0, 0.9, 0.0, 0.4, 0.0, 0.0, 0.0, 2.0, 1.0],
+        "lower_boundary": [0.9, 3.0, 0.4, 3.0, 1.0, 1.0, 2.0, 4.0, 3.0],
     },
     # The organic matter class is in the NEN5104 column or in the general column
     "soil": {
-        "layer_fk": [1, 2, 3, 4, 5],
-        "geotechnical_soil_name": ["klei", "zand", "sterkZandigeKlei", "zand", "zand"],
-        "sand_median_class": [None, "middelgrof", None, "fijn", "fijn"],
+        "layer_fk": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "geotechnical_soil_name": [
+            "klei",
+            "zand",
+            "sterkZandigeKlei",
+            "zand",
+            "zand",
+            "klei",
+            "zand",
+            "zand",
+            "klei",
+        ],
+        "sand_median_class": [
+            None,
+            "middelgrof",
+            None,
+            "fijn",
+            "fijn",
+            None,
+            "fijn",
+            "fijn",
+            None,
+        ],
         "organic_matter_content_class_nen5104": [
             "zwakOrganisch",
             None,
             "nietOrganisch",
             None,
             None,
+            None,
+            None,
+            None,
+            None,
         ],
-        "organic_matter_content_class": [None, "nietOrganisch", None, None, None],
+        "organic_matter_content_class": [
+            None,
+            "nietOrganisch",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ],
         "colour": [
             "donkerbruin",
             "standaardGrijs",
             "standaardBruin",
             "standaardGrijs",
             "standaardGrijs",
+            "donkerbruin",
+            "standaardGrijs",
+            "standaardGrijs",
+            "standaardBruin",
         ],
     },
     "grainshape": {
@@ -114,10 +156,10 @@ DATA = {
         "sphericity": ["bol"],
     },
     "not_described_interval": {
-        "descriptive_borehole_log_fk": [1],
-        "begin_depth": [3.0],
-        "end_depth": [5.0],
-        "no_description_reason": ["nietBeschreven"],
+        "descriptive_borehole_log_fk": [1, 6],
+        "begin_depth": [3.0, 3.0],
+        "end_depth": [5.0, 4.0],
+        "no_description_reason": ["nietBeschreven", "beschrijvingOnvoldoende"],
     },
     "borehole_sample_analysis": {
         "borehole_research_fk": [1, 2],
@@ -209,12 +251,17 @@ def bhrgt_gpkg(tmp_path_factory):
     path = tmp_path_factory.mktemp("bhrgt") / "bhrgt.gpkg"
     boreholes = gpd.GeoDataFrame(
         {
-            "borehole_research_pk": [1, 2, 3],
-            "bro_id": ["BHR1", "BHR2", "BHR3"],
-            "quality_regime": ["IMBRO", "IMBRO", "IMBRO"],
-            "survey_purpose": [None, None, None],
+            "borehole_research_pk": [1, 2, 3, 4],
+            "bro_id": ["BHR1", "BHR2", "BHR3", "BHR4"],
+            "quality_regime": ["IMBRO", "IMBRO", "IMBRO", "IMBRO"],
+            "survey_purpose": [None, None, None, None],
         },
-        geometry=[Point(5.0, 52.0), Point(5.1, 52.1), Point(6.0, 53.0)],
+        geometry=[
+            Point(5.0, 52.0),
+            Point(5.1, 52.1),
+            Point(6.0, 53.0),
+            Point(7.0, 53.0),
+        ],
         crs="EPSG:4258",
     )
     boreholes.to_file(
@@ -251,16 +298,21 @@ def test_read_header(bhrgt_gpkg):
             "end",
         ],
     )
-    assert_array_equal(header["bro_id"], ["BHR1", "BHR2", "BHR3"])
-    assert_array_equal(header["surface"], [1.083, 0.903, np.nan])
-    assert_array_equal(header["final_depth_boring"], [5.0, 3.0, 1.0])
+    assert_array_equal(
+        header["bro_id"],
+        ["BHR1", "BHR2", "BHR3", "BHR4_lab_4", "BHR4_lab_6", "BHR4_veld_5"],
+    )
+    assert_array_equal(header["surface"], [1.083, 0.903, np.nan, 2.0, 2.0, 2.0])
+    assert_array_equal(header["final_depth_boring"], [5.0, 3.0, 1.0, 4.0, 4.0, 4.0])
     assert_array_equal(
         header["boring_start_date"].dropna(), ["2020-01-01", "2020-01-02"]
     )
-    assert_array_equal(header["boring_start_date"].isna(), [False, False, True])
-    assert_array_equal(header["x"], [5.0, 5.1, 6.0])
-    assert_array_equal(header["y"], [52.0, 52.1, 53.0])
-    assert_array_almost_equal(header["end"], [-3.917, -2.097, np.nan])
+    assert_array_equal(
+        header["boring_start_date"].isna(), [False, False, True, True, True, True]
+    )
+    assert_array_equal(header["x"], [5.0, 5.1, 6.0, 7.0, 7.0, 7.0])
+    assert_array_equal(header["y"], [52.0, 52.1, 53.0, 53.0, 53.0, 53.0])
+    assert_array_almost_equal(header["end"], [-3.917, -2.097, np.nan, -2.0, -2.0, -2.0])
 
 
 @pytest.mark.unittest
@@ -308,30 +360,56 @@ def test_read_layers(bhrgt_gpkg):
         ],
     )
     assert_array_equal(
-        layers["bro_id"], ["BHR1", "BHR1", "BHR1", "BHR2", "BHR2", "BHR3"]
+        layers["bro_id"],
+        [
+            "BHR1",
+            "BHR1",
+            "BHR1",
+            "BHR2",
+            "BHR2",
+            "BHR3",
+            "BHR4_lab_4",
+            "BHR4_lab_6",
+            "BHR4_lab_6",
+            "BHR4_veld_5",
+            "BHR4_veld_5",
+        ],
     )
-    assert_array_equal(layers["surface"], [1.083, 1.083, 1.083, 0.903, 0.903, np.nan])
-    assert_array_equal(layers["upper_boundary"], [0.0, 0.9, 3.0, 0.0, 0.4, 0.0])
-    assert_array_equal(layers["lower_boundary"], [0.9, 3.0, 5.0, 0.4, 3.0, 1.0])
+    assert_array_equal(
+        layers["surface"], [1.083] * 3 + [0.903] * 2 + [np.nan] + [2.0] * 5
+    )
+    assert_array_equal(
+        layers["upper_boundary"],
+        [0.0, 0.9, 3.0, 0.0, 0.4, 0.0, 0.0, 1.0, 3.0, 0.0, 2.0],
+    )
+    assert_array_equal(
+        layers["lower_boundary"],
+        [0.9, 3.0, 5.0, 0.4, 3.0, 1.0, 1.0, 3.0, 4.0, 2.0, 4.0],
+    )
+    # Undescribed intervals only belong to the log they were described in
     assert_array_equal(
         layers["soil_name_nen5104"].to_list(),
-        [np.nan, np.nan, "nietBeschreven", np.nan, np.nan, np.nan],
+        [np.nan, np.nan, "nietBeschreven"]
+        + [np.nan] * 5
+        + ["beschrijvingOnvoldoende", np.nan, np.nan],
     )
     assert_array_equal(
         layers["geotechnical_soil_name"].to_list(),
-        ["klei", "zand", np.nan, "sterkZandigeKlei", "zand", "zand"],
+        ["klei", "zand", np.nan, "sterkZandigeKlei", "zand", "zand"]
+        + ["klei", "klei", np.nan, "zand", "zand"],
     )
     assert_array_equal(
         layers["sand_median_class"].to_list(),
-        [np.nan, "middelgrof", np.nan, np.nan, "fijn", "fijn"],
+        [np.nan, "middelgrof", np.nan, np.nan, "fijn", "fijn"]
+        + [np.nan, np.nan, np.nan, "fijn", "fijn"],
     )
     assert_array_equal(
         layers["grainshape_size_fraction"].to_list(),
-        [np.nan, "zand", np.nan, np.nan, np.nan, np.nan],
+        [np.nan, "zand"] + [np.nan] * 9,
     )
     assert_array_equal(
         layers["organic_matter"].to_list(),
-        ["zwakOrganisch", "nietOrganisch", np.nan, "nietOrganisch", np.nan, np.nan],
+        ["zwakOrganisch", "nietOrganisch", np.nan, "nietOrganisch"] + [np.nan] * 7,
     )
     assert_array_equal(
         layers["colour"].to_list(),
@@ -340,6 +418,11 @@ def test_read_layers(bhrgt_gpkg):
             "standaardGrijs",
             np.nan,
             "standaardBruin",
+            "standaardGrijs",
+            "standaardGrijs",
+            "donkerbruin",
+            "standaardBruin",
+            np.nan,
             "standaardGrijs",
             "standaardGrijs",
         ],
@@ -603,12 +686,26 @@ def test_read_bhrgt_geopackage(bhrgt_gpkg):
 
     assert isinstance(collection, Collection)
     # BHR3 has no surface level and is dropped
-    assert_array_equal(collection.header["bro_id"], ["BHR1", "BHR2"])
     assert_array_equal(
-        collection.data["bro_id"], ["BHR1", "BHR1", "BHR1", "BHR2", "BHR2"]
+        collection.header["bro_id"],
+        ["BHR1", "BHR2", "BHR4_lab_4", "BHR4_lab_6", "BHR4_veld_5"],
     )
-    assert_array_equal(collection.data["upper_boundary"], [0.0, 0.9, 3.0, 0.0, 0.4])
-    assert_array_equal(collection.data["lower_boundary"], [0.9, 3.0, 5.0, 0.4, 3.0])
+    assert_array_equal(
+        collection.data["bro_id"],
+        ["BHR1"] * 3
+        + ["BHR2"] * 2
+        + ["BHR4_lab_4"]
+        + ["BHR4_lab_6"] * 2
+        + ["BHR4_veld_5"] * 2,
+    )
+    assert_array_equal(
+        collection.data["upper_boundary"],
+        [0.0, 0.9, 3.0, 0.0, 0.4, 0.0, 1.0, 3.0, 0.0, 2.0],
+    )
+    assert_array_equal(
+        collection.data["lower_boundary"],
+        [0.9, 3.0, 5.0, 0.4, 3.0, 1.0, 3.0, 4.0, 2.0, 4.0],
+    )
 
 
 @pytest.mark.parametrize(
@@ -624,6 +721,17 @@ def test_read_bhrgt_geopackage_bro_ids(bhrgt_gpkg, bro_ids, expected):
     collection = bhrgt.read_bhrgt_geopackage(bhrgt_gpkg, bro_ids=bro_ids)
     assert_array_equal(collection.header["bro_id"], expected)
     assert set(collection.data["bro_id"]) == set(expected)
+
+
+@pytest.mark.unittest
+def test_read_bhrgt_geopackage_bro_ids_with_multiple_logs(bhrgt_gpkg):
+    collection = bhrgt.read_bhrgt_geopackage(bhrgt_gpkg, bro_ids="BHR4")
+    assert sorted(collection.header["bro_id"]) == [
+        "BHR4_lab_4",
+        "BHR4_lab_6",
+        "BHR4_veld_5",
+    ]
+    assert set(collection.data["bro_id"]) == set(collection.header["bro_id"])
 
 
 @pytest.mark.unittest

@@ -1,6 +1,9 @@
 -- name: get_header
 SELECT
     br.bro_id,
+    -- CAST: GDAL treats a selected primary key as the FID and does not return it as a column
+    CAST(dbl.descriptive_borehole_log_pk AS INTEGER) AS log_pk,
+    dbl.description_location,
     COALESCE(dvp."offset", dvp.water_depth) AS surface,
     dvp.vertical_datum,
     b.final_depth_boring,
@@ -17,11 +20,18 @@ LEFT JOIN delivered_vertical_position dvp
     ON br.borehole_research_pk = dvp.borehole_research_fk
 LEFT JOIN boring b
     ON br.borehole_research_pk = b.borehole_research_fk
+LEFT JOIN borehole_sample_description bsd
+    ON br.borehole_research_pk = bsd.borehole_research_fk
+LEFT JOIN descriptive_borehole_log dbl
+    ON bsd.borehole_sample_description_pk = dbl.borehole_sample_description_fk
 
 
 -- name: get_undescribed_layers
 SELECT
     br.bro_id,
+    -- CAST: GDAL treats a selected primary key as the FID and does not return it as a column
+    CAST(dbl.descriptive_borehole_log_pk AS INTEGER) AS log_pk,
+    dbl.description_location,
     COALESCE(dvp."offset", dvp.water_depth) AS surface,
     ndi.begin_depth AS upper_boundary,
     ndi.end_depth AS lower_boundary,
@@ -41,6 +51,9 @@ JOIN not_described_interval ndi
 -- name: get_described_layers
 SELECT
     br.bro_id,
+    -- CAST: GDAL treats a selected primary key as the FID and does not return it as a column
+    CAST(dbl.descriptive_borehole_log_pk AS INTEGER) AS log_pk,
+    dbl.description_location,
     COALESCE(dvp."offset", dvp.water_depth) AS surface,
     l.upper_boundary,
     l.lower_boundary,

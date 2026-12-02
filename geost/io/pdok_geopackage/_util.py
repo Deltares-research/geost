@@ -62,6 +62,42 @@ def cast_numeric(
     return result
 
 
+def suffix_bro_id(
+    result: gpd.GeoDataFrame | pd.DataFrame,
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Make the "bro_id" unique per descriptive log. A borehole can have several
+    descriptive logs, each with its own layers. For boreholes with more than one log the
+    "description_location" and "log_pk" are appended to the "bro_id" (e.g.
+    "BHR1_veld_5"). Boreholes with one log keep their "bro_id". The columns "log_pk" and
+    "description_location" are dropped afterwards.
+
+    The result must contain all logs of a borehole, otherwise a borehole with several
+    logs is not recognized as such (filter on borehole columns only).
+
+    Parameters
+    ----------
+    result : gpd.GeoDataFrame | pd.DataFrame
+        Result with the columns "bro_id", "log_pk" and "description_location".
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        The result with suffixed "bro_id" values and without the log columns.
+
+    """
+    n_bro_ids = result.groupby("bro_id")["log_pk"].transform("nunique")
+    bro_id_with_suffix = (
+        result["bro_id"]
+        + "_"
+        + result["description_location"].fillna("onbekend")
+        + "_"
+        + result["log_pk"].astype(str)
+    )
+    result.loc[n_bro_ids > 1, "bro_id"] = bro_id_with_suffix[n_bro_ids > 1]
+    return result.drop(columns=["log_pk", "description_location"])
+
+
 def combine_sql_filters(*filters: str | None) -> str | None:
     """
     Combine SQL conditions with AND. Empty filters are skipped and a leading "WHERE" is

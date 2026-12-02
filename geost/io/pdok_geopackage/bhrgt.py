@@ -76,7 +76,11 @@ def read_header(
     Returns
     -------
     gpd.GeoDataFrame | pd.DataFrame
-        One row per borehole. If no boreholes are found, the empty result is returned.
+        One row per borehole, or per descriptive log for boreholes with more than one
+        log. The "bro_id" of those boreholes gets the description location and the log
+        id as suffix, e.g. "BHR1_veld_5" (see
+        :func:`~geost.io.pdok_geopackage._util.suffix_bro_id`). If no boreholes are
+        found, the empty result is returned.
 
     Examples
     --------
@@ -97,7 +101,7 @@ def read_header(
     if header.empty:
         return header
 
-    header = _util.cast_numeric(header, NUMERIC_COLS)
+    header = _util.suffix_bro_id(_util.cast_numeric(header, NUMERIC_COLS))
     header["x"] = header.geometry.x
     header["y"] = header.geometry.y
     header["end"] = header["surface"] - header["final_depth_boring"]
@@ -144,7 +148,9 @@ def read_layers(
     -------
     gpd.GeoDataFrame | pd.DataFrame
         One row per layer, per soil of a layer and per grain shape of a soil, sorted by
-        "bro_id" and "upper_boundary". Undescribed intervals are only included for
+        "bro_id" and "upper_boundary". The "bro_id" is suffixed per descriptive log for
+        boreholes with more than one log, in the same way as in :func:`read_header`.
+        Undescribed intervals are only included for
         boreholes that have at least one described layer. If no layers are found, the
         empty result is returned.
 
@@ -170,9 +176,12 @@ def read_layers(
         return described
 
     undescribed = _read_undescribed_layers(file)
-    undescribed = undescribed[undescribed["bro_id"].isin(described["bro_id"].unique())]
+    undescribed = undescribed[undescribed["log_pk"].isin(described["log_pk"].unique())]
 
-    layers = _util.cast_numeric(pd.concat([described, undescribed]), NUMERIC_COLS)
+    layers = _util.cast_numeric(
+        pd.concat([described, undescribed], ignore_index=True), NUMERIC_COLS
+    )
+    layers = _util.suffix_bro_id(layers)
     layers = layers.sort_values(["bro_id", "lower_boundary"], ignore_index=True)
 
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
@@ -197,8 +206,9 @@ def _read_undescribed_layers(
     Returns
     -------
     pd.DataFrame
-        One row per undescribed interval with columns "bro_id", "upper_boundary",
-        "lower_boundary" and "soil_name_nen5104" (the reason for no description).
+        One row per undescribed interval with columns "bro_id", "log_pk",
+        "description_location", "upper_boundary", "lower_boundary" and
+        "soil_name_nen5104" (the reason for no description).
 
     """
     return _queries.run_query(
@@ -376,7 +386,9 @@ def read_bhrgt_geopackage(
     Returns
     -------
     :class:`~geost.base.Collection`
-        Collection with the layers as data and the header as header.
+        Collection with the layers as data and the header as header. Boreholes with more
+        than one descriptive log are split per log with a suffixed "bro_id" (see
+        :func:`read_header`). ``bro_ids`` takes the plain borehole ids.
 
     Examples
     --------
