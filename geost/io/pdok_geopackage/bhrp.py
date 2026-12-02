@@ -198,7 +198,9 @@ def read_layers(
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
 
 
-def _collapse_horizons(layers: gpd.GeoDataFrame | pd.DataFrame):
+def _collapse_horizons(
+    layers: gpd.GeoDataFrame | pd.DataFrame,
+):  # TODO: check implementation
     """
     Combine layer components (horizons) with identical boundaries into one layer. Text
     values that differ between the components are joined with "/" (e.g. "A/Cw"); for

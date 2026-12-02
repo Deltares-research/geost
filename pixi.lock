@@ -31526,6 +31526,7 @@ packages:
   - pooch
   - pyarrow
   - pydap
+  - pyogrio
   - pyproj
   - rioxarray
   - scipy

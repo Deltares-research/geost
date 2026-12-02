@@ -50,6 +50,7 @@ dependencies = [
     "pydap",
 	"platformdirs",
     "typer-slim",
+    "pyogrio",
 ]
 
 [project.urls]
@@ -107,6 +108,7 @@ platformdirs = "*"
 pyinstrument = "*"
 xyzservices = "*"
 typer-slim = "*"
+pyogrio = "*"
 
 [tool.pixi.pypi-dependencies]
 geost = { path = ".", editable = true }

@@ -7,13 +7,13 @@ filtering on a bounding box or BRO id while reading.
 
 ## Available datasets
 
-| Dataset                    | Type     | Command                           |
-| -------------------------- | -------- | --------------------------------- |
-| Geotechnical boreholes     | `BHR-GT` | `geost download-bhrgt-geopackage` |
-| Geological boreholes       | `BHR-G`  | `geost download-bhrg-geopackage`  |
-| Pedological boreholes      | `BHR-P`  | `geost download-bhrp-geopackage`  |
-| Cone penetration tests     | `CPT`    | `geost download-cpt-geopackage`   |
-| Soil face research (wall)  | `SFR`    | `geost download-sfr-geopackage`   |
+| Dataset                    | Type     | Command                           | Estimated file size |
+| -------------------------- | -------- | --------------------------------- | ------------------- |
+| Geotechnical boreholes     | `BHR-GT` | `geost download-bhrgt-geopackage` | 2.7 GiB             |
+| Geological boreholes       | `BHR-G`  | `geost download-bhrg-geopackage`  | 150 MiB             |
+| Pedological boreholes      | `BHR-P`  | `geost download-bhrp-geopackage`  | 560 MiB             |
+| Cone penetration tests     | `CPT`    | `geost download-cpt-geopackage`   | 30 GiB              |
+| Soil face research (wall)  | `SFR`    | `geost download-sfr-geopackage`   | 10 MiB              |
 
 ## Command line
 
