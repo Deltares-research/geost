@@ -31,42 +31,60 @@ def load_table_ddl(schema_file: Path) -> str:
     return "\n".join(statements)
 
 
-DATA = """
-    INSERT INTO delivered_location (borehole_research_fk, horizontal_positioning_method)
-        VALUES (1, 'RTK'), (2, 'RTK');
-    -- BHR2 has no vertical position, so its surface is missing
-    INSERT INTO delivered_vertical_position (
-        borehole_research_fk, "offset", vertical_datum, vertical_positioning_method
-    ) VALUES (1, 2.0, 'NAP', 'GPS');
-    INSERT INTO boring (
-        borehole_research_fk, final_depth_boring, groundwater_level,
-        boring_start_date, boring_end_date
-    ) VALUES
-        (1, 3.0, 0.5, '2020-01-01', '2020-01-02'),
-        (2, 1.0, NULL, '2020-02-01', '2020-02-02');
-    INSERT INTO borehole_sample_description (borehole_research_fk) VALUES (1), (2);
-    INSERT INTO descriptive_borehole_log (
-        borehole_sample_description_fk,
-        mean_highest_groundwater_level,
-        mean_lowest_groundwater_level
-    ) VALUES (1, 1.0, 2.0), (2, NULL, NULL);
-    INSERT INTO layer (descriptive_borehole_log_fk, upper_boundary, lower_boundary)
-        VALUES (1, 0.0, 1.0), (2, 0.0, 1.0);
-    INSERT INTO soil (layer_fk, soil_name_nen5104)
-        VALUES (1, 'zwak zandige klei'), (2, 'zand');
-    INSERT INTO not_described_interval (
-        descriptive_borehole_log_fk, begin_depth, end_depth, no_description_reason
-    ) VALUES (1, 1.0, 2.0, 'niet beschreven');
-    INSERT INTO fraction_distribution (
-        soil_fk, estimated_mass_proportion_organic_matter
-    ) VALUES (1, 10);
-    INSERT INTO fine_fraction_distribution_organic_soil (
-        fraction_distribution_fk,
-        estimated_mass_proportion_sand,
-        estimated_mass_proportion_silt,
-        estimated_mass_proportion_lutum
-    ) VALUES (1, 20, 30, 50);
-"""
+# Columns per table;
+# BHR2 has no vertical position, so its surface is missing.
+DATA = {
+    "delivered_location": {
+        "borehole_research_fk": [1, 2],
+        "horizontal_positioning_method": ["RTK", "RTK"],
+    },
+    "delivered_vertical_position": {
+        "borehole_research_fk": [1],
+        "offset": [2.0],
+        "vertical_datum": ["NAP"],
+        "vertical_positioning_method": ["GPS"],
+    },
+    "boring": {
+        "borehole_research_fk": [1, 2],
+        "final_depth_boring": [3.0, 1.0],
+        "groundwater_level": [0.5, None],
+        "boring_start_date": ["2020-01-01", "2020-02-01"],
+        "boring_end_date": ["2020-01-02", "2020-02-02"],
+    },
+    "borehole_sample_description": {
+        "borehole_research_fk": [1, 2],
+    },
+    "descriptive_borehole_log": {
+        "borehole_sample_description_fk": [1, 2],
+        "mean_highest_groundwater_level": [1.0, None],
+        "mean_lowest_groundwater_level": [2.0, None],
+    },
+    "layer": {
+        "descriptive_borehole_log_fk": [1, 2],
+        "upper_boundary": [0.0, 0.0],
+        "lower_boundary": [1.0, 1.0],
+    },
+    "soil": {
+        "layer_fk": [1, 2],
+        "soil_name_nen5104": ["zwak zandige klei", "zand"],
+    },
+    "not_described_interval": {
+        "descriptive_borehole_log_fk": [1],
+        "begin_depth": [1.0],
+        "end_depth": [2.0],
+        "no_description_reason": ["niet beschreven"],
+    },
+    "fraction_distribution": {
+        "soil_fk": [1],
+        "estimated_mass_proportion_organic_matter": [10],
+    },
+    "fine_fraction_distribution_organic_soil": {
+        "fraction_distribution_fk": [1],
+        "estimated_mass_proportion_sand": [20],
+        "estimated_mass_proportion_silt": [30],
+        "estimated_mass_proportion_lutum": [50],
+    },
+}
 
 # Bounding boxes around BHR1 only (BHR2 lies at 6E, 53N)
 BBOX_BHR1 = (4.5, 51.5, 5.5, 52.5)
@@ -95,7 +113,8 @@ def bhrg_gpkg(tmp_path_factory):
     )
     with closing(sqlite3.connect(path)) as con:
         con.executescript(load_table_ddl(SCHEMA_FILE))
-        con.executescript(DATA)
+        for table, columns in DATA.items():
+            pd.DataFrame(columns).to_sql(table, con, if_exists="append", index=False)
         con.commit()
     return path
 

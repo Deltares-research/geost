@@ -5,6 +5,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pytest
 from numpy.testing import assert_array_equal
 from shapely.geometry import Point
@@ -30,39 +31,65 @@ def load_table_ddl(schema_file: Path) -> str:
     return "\n".join(statements)
 
 
-DATA = """
-    INSERT INTO delivered_location (geotechnical_cpt_survey_fk) VALUES (1), (2);
-    -- CPT2 has no vertical position, so its surface is missing
-    INSERT INTO delivered_vertical_position (
-        geotechnical_cpt_survey_fk, "offset", vertical_datum
-    ) VALUES (1, 2.0, 'NAP');
-    INSERT INTO cone_penetrometer_survey (
-        geotechnical_cpt_survey_fk, cpt_method, dissipation_test_performed
-    ) VALUES (1, 'electrical', 'yes'), (2, 'electrical', 'no');
-    INSERT INTO trajectory (cone_penetrometer_survey_fk, final_depth) VALUES (1, 3.0), (2, 1.0);
-    INSERT INTO cone_penetration_test (cone_penetrometer_survey_fk, start_time)
-        VALUES (1, '2020-01-01T10:00:00Z'), (2, '2020-02-01T10:00:00Z');
-    -- The second row of CPT1 has no penetration length, so the depth is used.
-    INSERT INTO cone_penetration_test_result (
-        cone_penetration_test_fk, penetration_length, depth, cone_resistance
-    ) VALUES
-        (1, 2.0, 1.9, 5.0),
-        (1, NULL, 1.0, 3.0),
-        (2, 1.0, 1.0, 4.0);
-    INSERT INTO parameters (
-        cone_penetrometer_survey_fk, cone_resistance, friction_ratio, pore_pressure_u2
-    ) VALUES (1, 'ja', 'ja', 'nee'), (2, 'ja', 'nee', 'ja');
-    INSERT INTO cone_penetrometer (cone_penetrometer_survey_fk) VALUES (1), (2);
-    INSERT INTO zero_load_measurement (
-        cone_penetrometer_fk, cone_resistance_before, cone_resistance_after,
-        inclination_ewbefore, pore_pressure_u2after
-    ) VALUES (1, 0.1, 0.2, 1, 0.3);
-    INSERT INTO dissipation_test (cone_penetrometer_survey_fk, penetration_length, start_time)
-        VALUES (1, 2.0, '2020-01-01T11:00:00Z');
-    INSERT INTO dissipation_test_result (
-        dissipation_test_fk, elapsed_time, cone_resistance, pore_pressure_u2
-    ) VALUES (1, 20.0, 1.0, 0.2), (1, 10.0, 1.0, 0.1);
-"""
+# Columns per table;
+# CPT2 has no vertical position, so its surface is missing. The second row of CPT1 has no
+# penetration length, so the depth is used.
+DATA = {
+    "delivered_location": {
+        "geotechnical_cpt_survey_fk": [1, 2],
+    },
+    "delivered_vertical_position": {
+        "geotechnical_cpt_survey_fk": [1],
+        "offset": [2.0],
+        "vertical_datum": ["NAP"],
+    },
+    "cone_penetrometer_survey": {
+        "geotechnical_cpt_survey_fk": [1, 2],
+        "cpt_method": ["electrical", "electrical"],
+        "dissipation_test_performed": ["yes", "no"],
+    },
+    "trajectory": {
+        "cone_penetrometer_survey_fk": [1, 2],
+        "final_depth": [3.0, 1.0],
+    },
+    "cone_penetration_test": {
+        "cone_penetrometer_survey_fk": [1, 2],
+        "start_time": ["2020-01-01T10:00:00Z", "2020-02-01T10:00:00Z"],
+    },
+    "cone_penetration_test_result": {
+        "cone_penetration_test_fk": [1, 1, 2],
+        "penetration_length": [2.0, None, 1.0],
+        "depth": [1.9, 1.0, 1.0],
+        "cone_resistance": [5.0, 3.0, 4.0],
+    },
+    "parameters": {
+        "cone_penetrometer_survey_fk": [1, 2],
+        "cone_resistance": ["ja", "ja"],
+        "friction_ratio": ["ja", "nee"],
+        "pore_pressure_u2": ["nee", "ja"],
+    },
+    "cone_penetrometer": {
+        "cone_penetrometer_survey_fk": [1, 2],
+    },
+    "zero_load_measurement": {
+        "cone_penetrometer_fk": [1],
+        "cone_resistance_before": [0.1],
+        "cone_resistance_after": [0.2],
+        "inclination_ewbefore": [1],
+        "pore_pressure_u2after": [0.3],
+    },
+    "dissipation_test": {
+        "cone_penetrometer_survey_fk": [1],
+        "penetration_length": [2.0],
+        "start_time": ["2020-01-01T11:00:00Z"],
+    },
+    "dissipation_test_result": {
+        "dissipation_test_fk": [1, 1],
+        "elapsed_time": [20.0, 10.0],
+        "cone_resistance": [1.0, 1.0],
+        "pore_pressure_u2": [0.2, 0.1],
+    },
+}
 
 # Bounding boxes around CPT1 only (CPT2 lies at 6E, 53N)
 BBOX_CPT1 = (4.5, 51.5, 5.5, 52.5)
@@ -91,7 +118,8 @@ def cpt_gpkg(tmp_path_factory):
     )
     with closing(sqlite3.connect(path)) as con:
         con.executescript(load_table_ddl(SCHEMA_FILE))
-        con.executescript(DATA)
+        for table, columns in DATA.items():
+            pd.DataFrame(columns).to_sql(table, con, if_exists="append", index=False)
         con.commit()
     return path
 

@@ -168,10 +168,13 @@ def read_layers(
         bbox=bbox,
         **kwargs,
     )
-    undescribed = undescribed[undescribed["bro_id"].isin(described["bro_id"].unique())]
+    if not undescribed.empty:
+        undescribed = undescribed[
+            undescribed["bro_id"].isin(described["bro_id"].unique())
+        ]
 
     layers = pd.concat([described, undescribed]).sort_values(
-        ["bro_id", "upper_boundary"], ignore_index=True
+        ["bro_id", "lower_boundary"], ignore_index=True
     )
 
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
