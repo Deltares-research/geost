@@ -7,7 +7,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_array_almost_equal, assert_array_equal
 from shapely.geometry import Point
 
 from geost.base import Collection
@@ -31,64 +31,122 @@ def load_table_ddl(schema_file: Path) -> str:
     return "\n".join(statements)
 
 
-# Columns per table;
-# BHR2 has no vertical position, so its surface is missing.
+# Columns per table; primary keys are autoincremented so foreign keys refer to row order.
+# - BHR1: surface from the offset, layers 0-0.4, 0.4-1.2 (peat) and 1.2-2.5 and a not
+#   described interval 2.5-3.0. Has groundwater information.
+# - BHR2: surface from the water depth (no offset), layers 0-1.0 and 1.0-2.0.
+# - BHR3: lies outside the bounding boxes and has no vertical position, so its surface is
+#   missing.
+# Values follow the real BHR-G data (e.g. camelCase classes, lutum more often than silt).
 DATA = {
     "delivered_location": {
-        "borehole_research_fk": [1, 2],
-        "horizontal_positioning_method": ["RTK", "RTK"],
+        "borehole_research_fk": [1, 2, 3],
+        "horizontal_positioning_method": [
+            "DGPS0tot100cm",
+            "kaartGrootschalig",
+            "onbekend",
+        ],
     },
     "delivered_vertical_position": {
-        "borehole_research_fk": [1],
-        "offset": [2.0],
-        "vertical_datum": ["NAP"],
-        "vertical_positioning_method": ["GPS"],
+        "borehole_research_fk": [1, 2],
+        "local_vertical_reference_point": ["maaiveld", "waterbodem"],
+        "offset": [1.2, None],
+        "water_depth": [None, 0.8],
+        "vertical_datum": ["NAP", "NAP"],
+        "vertical_positioning_method": ["AHN3", "onbekend"],
     },
     "boring": {
-        "borehole_research_fk": [1, 2],
-        "final_depth_boring": [3.0, 1.0],
-        "groundwater_level": [0.5, None],
-        "boring_start_date": ["2020-01-01", "2020-02-01"],
-        "boring_end_date": ["2020-01-02", "2020-02-02"],
+        "borehole_research_fk": [1, 2, 3],
+        "final_depth_boring": [3.0, 2.0, 1.0],
+        "groundwater_level": [0.5, None, None],
+        "boring_start_date": ["2020-01-15", "1998", None],
     },
     "borehole_sample_description": {
-        "borehole_research_fk": [1, 2],
+        "borehole_research_fk": [1, 2, 3],
     },
     "descriptive_borehole_log": {
-        "borehole_sample_description_fk": [1, 2],
-        "mean_highest_groundwater_level": [1.0, None],
-        "mean_lowest_groundwater_level": [2.0, None],
+        "borehole_sample_description_fk": [1, 2, 3],
+        "mean_highest_groundwater_level": [0.8, None, None],
+        "mean_lowest_groundwater_level": [1.9, None, None],
     },
     "layer": {
-        "descriptive_borehole_log_fk": [1, 2],
-        "upper_boundary": [0.0, 0.0],
-        "lower_boundary": [1.0, 1.0],
+        "descriptive_borehole_log_fk": [1, 1, 1, 2, 2, 3],
+        "upper_boundary": [0.0, 0.4, 1.2, 0.0, 1.0, 0.0],
+        "lower_boundary": [0.4, 1.2, 2.5, 1.0, 2.0, 1.0],
+        "anthropogenic": [
+            "ja",
+            "onbekend",
+            "onbekend",
+            "onbekend",
+            "onbekend",
+            "onbekend",
+        ],
     },
     "soil": {
-        "layer_fk": [1, 2],
-        "soil_name_nen5104": ["zwak zandige klei", "zand"],
+        "layer_fk": [1, 2, 3, 4, 5, 6],
+        "soil_name_nen5104": [
+            "zwakZandigeKlei",
+            "veenNietGespecificeerd",
+            "matigSiltigeKlei",
+            "zwakSiltigZand",
+            "zandNietGespecificeerd",
+            "zwakSiltigZand",
+        ],
+        "gravel_content_class": ["nietGrindig"] * 5 + ["onbekend"],
+        "organic_matter_content_class_nen5104": [
+            "zwakHumeus",
+            "sterkHumeus",
+            "nietHumeus",
+            "nietHumeus",
+            "onbekend",
+            "onbekend",
+        ],
+        "carbonate_content_class": [
+            "kalkarmNEN5104",
+            "kalkloosNEN5104",
+            "kalkrijkNEN5104",
+            "kalkarmNEN5104",
+            "onbekend",
+            "onbekend",
+        ],
+        "colour": [
+            "donkerbruin",
+            "zwart",
+            "grijs",
+            "lichtgrijs",
+            "lichtgrijs",
+            "lichtbruin",
+        ],
     },
     "not_described_interval": {
         "descriptive_borehole_log_fk": [1],
-        "begin_depth": [1.0],
-        "end_depth": [2.0],
-        "no_description_reason": ["niet beschreven"],
+        "begin_depth": [2.5],
+        "end_depth": [3.0],
+        "no_description_reason": ["geenMonster"],
     },
+    # Only some soils have a fraction distribution. Lutum is more common than silt.
     "fraction_distribution": {
-        "soil_fk": [1],
-        "estimated_mass_proportion_organic_matter": [10],
+        "soil_fk": [1, 2, 3],
+        "fraction_distribution_complete": ["nee", "nee", "nee"],
+        "estimated_mass_proportion_organic_matter": [None, 60, None],
+    },
+    "fine_fraction_distribution_non_gravelly_mineral_soil": {
+        "fraction_distribution_fk": [1, 3],
+        "estimated_mass_proportion_sand": [60, None],
+        "estimated_mass_proportion_silt": [15, 40],
+        "estimated_mass_proportion_lutum": [25, 60],
     },
     "fine_fraction_distribution_organic_soil": {
-        "fraction_distribution_fk": [1],
+        "fraction_distribution_fk": [2],
         "estimated_mass_proportion_sand": [20],
         "estimated_mass_proportion_silt": [30],
         "estimated_mass_proportion_lutum": [50],
     },
 }
 
-# Bounding boxes around BHR1 only (BHR2 lies at 6E, 53N)
-BBOX_BHR1 = (4.5, 51.5, 5.5, 52.5)
-BBOX_BHR1_RD = (110_000, 430_000, 190_000, 480_000)
+# Bounding boxes around BHR1 and BHR2 (BHR3 lies at 6E, 53N)
+BBOX_BHR12 = (4.5, 51.5, 5.5, 52.5)
+BBOX_BHR12_RD = (110_000, 430_000, 190_000, 480_000)
 
 
 @pytest.fixture(scope="module")
@@ -96,13 +154,13 @@ def bhrg_gpkg(tmp_path_factory):
     path = tmp_path_factory.mktemp("bhrg") / "bhrg.gpkg"
     boreholes = gpd.GeoDataFrame(
         {
-            "borehole_research_pk": [1, 2],
-            "bro_id": ["BHR1", "BHR2"],
-            "quality_regime": ["IMBRO", "IMBRO"],
-            "nitg_code": [None, None],
-            "uu_code": ["A", "B"],
+            "borehole_research_pk": [1, 2, 3],
+            "bro_id": ["BHR1", "BHR2", "BHR3"],
+            "quality_regime": ["IMBRO/A", "IMBRO/A", "IMBRO/A"],
+            "nitg_code": ["B25A0001", "B25A0002", "B25B0003"],
+            "uu_code": [None, None, None],
         },
-        geometry=[Point(5.0, 52.0), Point(6.0, 53.0)],
+        geometry=[Point(5.0, 52.0), Point(5.1, 52.1), Point(6.0, 53.0)],
         crs="EPSG:4258",
     )
     boreholes.to_file(
@@ -123,38 +181,64 @@ def bhrg_gpkg(tmp_path_factory):
 def test_read_header(bhrg_gpkg):
     header = bhrg.read_header(bhrg_gpkg)
 
+    assert_array_equal(
+        header.columns,
+        [
+            "bro_id",
+            "surface",
+            "vertical_datum",
+            "final_depth_boring",
+            "quality_regime",
+            "nitg_code",
+            "horizontal_positioning_method",
+            "vertical_positioning_method",
+            "boring_start_date",
+            "geometry",
+            "x",
+            "y",
+            "end",
+        ],
+    )
+    assert_array_equal(header["bro_id"], ["BHR1", "BHR2", "BHR3"])
+    assert_array_equal(header["surface"], [1.2, 0.8, np.nan])
+    assert_array_equal(header["final_depth_boring"], [3.0, 2.0, 1.0])
+    assert_array_equal(header["x"], [5.0, 5.1, 6.0])
+    assert_array_equal(header["y"], [52.0, 52.1, 53.0])
+    assert_array_almost_equal(header["end"], [-1.8, -1.2, np.nan])
+    assert_array_equal(header["boring_start_date"].dropna(), ["2020-01-15", "1998"])
+    assert_array_equal(header["boring_start_date"].isna(), [False, False, True])
+    assert_array_equal(
+        header["horizontal_positioning_method"],
+        ["DGPS0tot100cm", "kaartGrootschalig", "onbekend"],
+    )
+
+
+@pytest.mark.unittest
+def test_read_header_options(bhrg_gpkg):
+    header = bhrg.read_header(
+        bhrg_gpkg, bbox=BBOX_BHR12_RD, bbox_crs=28992, read_geometry=False
+    )
     assert_array_equal(header["bro_id"], ["BHR1", "BHR2"])
-    assert_array_equal(header["x"], [5.0, 6.0])
-    assert_array_equal(header["y"], [52.0, 53.0])
-    assert header.loc[0, "end"] == -1.0
-    assert np.isnan(header.loc[1, "end"])
-    assert "geometry" in header.columns
+    assert "geometry" not in header.columns
+
+    header = bhrg.read_header(bhrg_gpkg, bbox=BBOX_BHR12)
+    assert_array_equal(header["bro_id"], ["BHR1", "BHR2"])
+
+
+@pytest.mark.parametrize(
+    "sql_filter", ["br.bro_id = 'BHR1'", "WHERE br.bro_id = 'BHR1'"]
+)
+def test_read_header_sql_filter(bhrg_gpkg, sql_filter):
+    header = bhrg.read_header(bhrg_gpkg, sql_filter=sql_filter)
+    assert_array_equal(header["bro_id"], ["BHR1"])
 
 
 @pytest.mark.parametrize("drop_all_missing", [True, False])
 def test_read_header_drop_all_missing(bhrg_gpkg, drop_all_missing):
     header = bhrg.read_header(bhrg_gpkg, drop_all_missing=drop_all_missing)
-    assert ("nitg_code" in header.columns) is not drop_all_missing
-
-
-@pytest.mark.unittest
-def test_read_header_without_geometry(bhrg_gpkg):
-    header = bhrg.read_header(bhrg_gpkg, read_geometry=False)
-    assert "geometry" not in header.columns
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"sql_filter": "br.bro_id = 'BHR1'"},
-        {"sql_filter": "WHERE br.bro_id = 'BHR1'"},
-        {"bbox": BBOX_BHR1},
-        {"bbox": BBOX_BHR1_RD, "bbox_crs": 28992},
-    ],
-)
-def test_read_header_filters(bhrg_gpkg, kwargs):
-    header = bhrg.read_header(bhrg_gpkg, **kwargs)
-    assert_array_equal(header["bro_id"], ["BHR1"])
+    assert ("uu_code" in header.columns) is not drop_all_missing
+    assert ("boring_end_date" in header.columns) is not drop_all_missing
+    assert "nitg_code" in header.columns
 
 
 @pytest.mark.unittest
@@ -164,39 +248,134 @@ def test_read_header_empty_result(bhrg_gpkg):
 
 
 @pytest.mark.unittest
-def test_read_layers_unions_undescribed(bhrg_gpkg):
-    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'BHR1'")
+def test_read_layers(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg, read_geometry=False)
 
-    assert_array_equal(layers["upper_boundary"], [0.0, 1.0])
     assert_array_equal(
-        layers["soil_name_nen5104"], ["zwak zandige klei", "niet beschreven"]
+        layers.columns,
+        [
+            "bro_id",
+            "surface",
+            "upper_boundary",
+            "lower_boundary",
+            "anthropogenic",
+            "soil_name_nen5104",
+            "lutum_perc",
+            "silt_perc",
+            "sand_perc",
+            "organic_matter_perc",
+            "fraction_distribution_co",
+            "gravel_content_class",
+            "organic_matter_content_class_nen5104",
+            "carbonate_content_class",
+            "colour",
+        ],
+    )
+    assert_array_equal(
+        layers["bro_id"], ["BHR1", "BHR1", "BHR1", "BHR1", "BHR2", "BHR2", "BHR3"]
+    )
+    assert_array_equal(layers["surface"], [1.2, 1.2, 1.2, 1.2, 0.8, 0.8, np.nan])
+    assert_array_equal(layers["upper_boundary"], [0.0, 0.4, 1.2, 2.5, 0.0, 1.0, 0.0])
+    assert_array_equal(layers["lower_boundary"], [0.4, 1.2, 2.5, 3.0, 1.0, 2.0, 1.0])
+    # The not described interval has the reason as soil name
+    assert_array_equal(
+        layers["soil_name_nen5104"],
+        [
+            "zwakZandigeKlei",
+            "veenNietGespecificeerd",
+            "matigSiltigeKlei",
+            "geenMonster",
+            "zwakSiltigZand",
+            "zandNietGespecificeerd",
+            "zwakSiltigZand",
+        ],
+    )
+    assert_array_equal(
+        layers["colour"].to_list(),
+        [
+            "donkerbruin",
+            "zwart",
+            "grijs",
+            np.nan,
+            "lichtgrijs",
+            "lichtgrijs",
+            "lichtbruin",
+        ],
     )
 
 
 @pytest.mark.unittest
-def test_read_layers_sorted_by_bro_id_and_upper_boundary(bhrg_gpkg):
+def test_numeric_columns_are_numeric(bhrg_gpkg):
+    header = bhrg.read_header(bhrg_gpkg)
     layers = bhrg.read_layers(bhrg_gpkg)
 
-    assert_array_equal(layers["bro_id"], ["BHR1", "BHR1", "BHR2"])
-    assert_array_equal(layers["upper_boundary"], [0.0, 1.0, 0.0])
+    for result in (header, layers):
+        cols = [col for col in bhrg.NUMERIC_COLS if col in result.columns]
+        assert cols
+        assert all(pd.api.types.is_numeric_dtype(result[col]) for col in cols)
 
 
 @pytest.mark.unittest
 def test_read_layers_fraction_percentages(bhrg_gpkg):
-    layers = bhrg.read_layers(bhrg_gpkg)
+    layers = bhrg.read_layers(bhrg_gpkg, read_geometry=False)
 
-    cols = ["sand_perc", "silt_perc", "lutum_perc"]
-    assert_array_equal(layers.iloc[0][cols], [20, 30, 50])
-    assert layers.iloc[0]["organic_matter_perc"] == 10
-    assert layers.iloc[1][cols].isna().all()
+    assert_array_equal(
+        layers["lutum_perc"], [25, 50, 60, np.nan, np.nan, np.nan, np.nan]
+    )
+    assert_array_equal(
+        layers["silt_perc"], [15, 30, 40, np.nan, np.nan, np.nan, np.nan]
+    )
+    assert_array_equal(
+        layers["sand_perc"], [60, 20, np.nan, np.nan, np.nan, np.nan, np.nan]
+    )
+    assert_array_equal(
+        layers["organic_matter_perc"],
+        [np.nan, 60, np.nan, np.nan, np.nan, np.nan, np.nan],
+    )
 
 
 @pytest.mark.unittest
-def test_read_layers_undescribed_only_for_described_boreholes(bhrg_gpkg):
-    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'BHR2'")
+def test_read_layers_all_columns(bhrg_gpkg):
+    layers = bhrg.read_layers(bhrg_gpkg, drop_all_missing=False)
 
-    assert_array_equal(layers["bro_id"], ["BHR2"])
-    assert "niet beschreven" not in layers["soil_name_nen5104"].values
+    assert_array_equal(
+        layers.columns,
+        [
+            "bro_id",
+            "surface",
+            "upper_boundary",
+            "lower_boundary",
+            "anthropogenic",
+            "horizon_code",
+            "geological_origin",
+            "soil_name_nen5104",
+            "geological_soil_name",
+            "geotechnical_soil_name",
+            "lutum_perc",
+            "silt_perc",
+            "sand_perc",
+            "gravel_perc",
+            "shell_matter_perc",
+            "shell_perc",
+            "organic_matter_perc",
+            "fraction_distribution_co",
+            "gravel_content_class",
+            "organic_matter_content_class",
+            "organic_matter_content_class_nen5104",
+            "shell_matter_content_class",
+            "carbonate_content_class",
+            "colour",
+            "geometry",
+        ],
+    )
+
+
+@pytest.mark.unittest
+def test_read_layers_filter(bhrg_gpkg):
+    # Not described intervals are only added for boreholes in the described result
+    layers = bhrg.read_layers(bhrg_gpkg, sql_filter="br.bro_id = 'BHR2'")
+    assert_array_equal(layers["bro_id"], ["BHR2", "BHR2"])
+    assert_array_equal(layers["upper_boundary"], [0.0, 1.0])
 
 
 @pytest.mark.parametrize("read_geometry", [True, False])
@@ -205,19 +384,13 @@ def test_read_layers_read_geometry(bhrg_gpkg, read_geometry):
     assert ("geometry" in layers.columns) is read_geometry
 
 
-@pytest.mark.parametrize("drop_all_missing", [True, False])
-def test_read_layers_drop_all_missing(bhrg_gpkg, drop_all_missing):
-    layers = bhrg.read_layers(bhrg_gpkg, drop_all_missing=drop_all_missing)
-    assert ("anthropogenic" in layers.columns) is not drop_all_missing
-
-
 @pytest.mark.unittest
 @pytest.mark.parametrize(
-    "kwargs", [{"bbox": BBOX_BHR1}, {"bbox": BBOX_BHR1_RD, "bbox_crs": 28992}]
+    "kwargs", [{"bbox": BBOX_BHR12}, {"bbox": BBOX_BHR12_RD, "bbox_crs": 28992}]
 )
 def test_read_layers_bbox(bhrg_gpkg, kwargs):
     layers = bhrg.read_layers(bhrg_gpkg, **kwargs)
-    assert_array_equal(layers["bro_id"].unique(), ["BHR1"])
+    assert_array_equal(layers["bro_id"].unique(), ["BHR1", "BHR2"])
 
 
 @pytest.mark.unittest
@@ -228,13 +401,14 @@ def test_read_layers_empty_result(bhrg_gpkg):
 
 @pytest.mark.unittest
 def test_read_groundwater_levels(bhrg_gpkg):
-    gw = bhrg.read_groundwater_levels(bhrg_gpkg)
+    gw = bhrg.read_groundwater_levels(bhrg_gpkg, read_geometry=False)
 
-    # BHR2 has no groundwater information at all and is dropped
+    # BHR2 and BHR3 have no groundwater information at all and are dropped
+    assert_array_equal(gw.columns, ["bro_id", "groundwater_level", "ghg", "glg"])
     assert_array_equal(gw["bro_id"], ["BHR1"])
-    assert gw.loc[0, "groundwater_level"] == 0.5
-    assert gw.loc[0, "ghg"] == 1.0
-    assert gw.loc[0, "glg"] == 2.0
+    assert_array_equal(gw["groundwater_level"], [0.5])
+    assert_array_equal(gw["ghg"], [0.8])
+    assert_array_equal(gw["glg"], [1.9])
 
 
 @pytest.mark.parametrize("read_geometry", [True, False])
@@ -262,32 +436,45 @@ def test_read_fraction_distributions_invalid_kind(bhrg_gpkg):
 
 
 @pytest.mark.unittest
-def test_read_bhrg_geopackage_returns_collection(bhrg_gpkg):
+def test_read_bhrg_geopackage(bhrg_gpkg):
     collection = bhrg.read_bhrg_geopackage(bhrg_gpkg)
 
     assert isinstance(collection, Collection)
-    # BHR2 has no surface and is dropped
-    assert_array_equal(collection.header["bro_id"], ["BHR1"])
-    assert_array_equal(collection.data["bro_id"].unique(), ["BHR1"])
+    # BHR3 has no surface and is dropped
+    assert_array_equal(collection.header["bro_id"], ["BHR1", "BHR2"])
+    assert_array_equal(collection.header["surface"], [1.2, 0.8])
+    assert_array_equal(
+        collection.data["bro_id"], ["BHR1", "BHR1", "BHR1", "BHR1", "BHR2", "BHR2"]
+    )
+    assert_array_equal(
+        collection.data["upper_boundary"], [0.0, 0.4, 1.2, 2.5, 0.0, 1.0]
+    )
+    assert_array_equal(
+        collection.data["lower_boundary"], [0.4, 1.2, 2.5, 3.0, 1.0, 2.0]
+    )
 
 
 @pytest.mark.parametrize(
-    "bro_ids",
+    "bro_ids, expected",
     [
-        "BHR1",
-        ["BHR1"],
-        ["BHR1", "BHR2"],
-        np.array(["BHR1", "BHR2"]),
-        pd.Series(["BHR1", "BHR2"]),
+        ("BHR1", ["BHR1"]),
+        (["BHR2"], ["BHR2"]),
+        (["BHR1", "BHR2"], ["BHR1", "BHR2"]),
+        (["BHR1", "BHR3"], ["BHR1"]),
+        (np.array(["BHR1", "BHR2"]), ["BHR1", "BHR2"]),
+        (pd.Series(["BHR1", "BHR2"]), ["BHR1", "BHR2"]),
     ],
-    ids=["str", "single-element list", "list", "ndarray", "series"],
+    ids=["str", "single-element list", "list", "BHR3 dropped", "ndarray", "series"],
 )
-def test_read_bhrg_geopackage_bro_ids(bhrg_gpkg, bro_ids):
+def test_read_bhrg_geopackage_bro_ids(bhrg_gpkg, bro_ids, expected):
     collection = bhrg.read_bhrg_geopackage(bhrg_gpkg, bro_ids=bro_ids)
-    assert_array_equal(collection.header["bro_id"], ["BHR1"])
+    assert_array_equal(collection.header["bro_id"], expected)
+    assert set(collection.data["bro_id"]) == set(expected)
 
 
 @pytest.mark.unittest
 def test_read_bhrg_geopackage_bbox(bhrg_gpkg):
-    collection = bhrg.read_bhrg_geopackage(bhrg_gpkg, bbox=BBOX_BHR1_RD, bbox_crs=28992)
-    assert_array_equal(collection.header["bro_id"], ["BHR1"])
+    collection = bhrg.read_bhrg_geopackage(
+        bhrg_gpkg, bbox=BBOX_BHR12_RD, bbox_crs=28992
+    )
+    assert_array_equal(collection.header["bro_id"], ["BHR1", "BHR2"])

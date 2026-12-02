@@ -36,6 +36,32 @@ def finalize_result(
     return result
 
 
+def cast_numeric(
+    result: gpd.GeoDataFrame | pd.DataFrame, columns: list[str]
+) -> gpd.GeoDataFrame | pd.DataFrame:
+    """
+    Cast columns of a query result to numeric. Columns computed in SQL (e.g. with
+    COALESCE) get their type from the first row when read, so they can end up as strings
+    if that row is NULL.
+
+    Parameters
+    ----------
+    result : gpd.GeoDataFrame | pd.DataFrame
+        Query result.
+    columns : list[str]
+        Columns to cast. Columns that are not in the result are ignored.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        The result with the columns cast to numeric (unparsable values become NaN).
+
+    """
+    present = [col for col in columns if col in result.columns]
+    result[present] = result[present].apply(pd.to_numeric, errors="coerce")
+    return result
+
+
 def build_parameter_filter(
     parameters: str | list[str],
     valid_parameters: set[str] | frozenset[str],

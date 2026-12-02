@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
 BHRGT = "bhrgt"
 GEOMETRY_LAYER = "borehole_research"
+# Columns that must be numeric in the results of read_header and read_layers
+NUMERIC_COLS = ["surface", "final_depth_boring", "upper_boundary", "lower_boundary"]
 
 # Interval data group name -> named query in bhrgt.sql
 INTERVAL_QUERIES = {
@@ -89,6 +91,7 @@ def read_header(
     if header.empty:
         return header
 
+    header = _util.cast_numeric(header, NUMERIC_COLS)
     header["x"] = header.geometry.x
     header["y"] = header.geometry.y
     header["end"] = header["surface"] - header["final_depth_boring"]
@@ -173,9 +176,8 @@ def read_layers(
             undescribed["bro_id"].isin(described["bro_id"].unique())
         ]
 
-    layers = pd.concat([described, undescribed]).sort_values(
-        ["bro_id", "lower_boundary"], ignore_index=True
-    )
+    layers = _util.cast_numeric(pd.concat([described, undescribed]), NUMERIC_COLS)
+    layers = layers.sort_values(["bro_id", "lower_boundary"], ignore_index=True)
 
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
 

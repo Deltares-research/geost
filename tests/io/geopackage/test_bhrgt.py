@@ -89,13 +89,7 @@ DATA = {
     # The organic matter class is in the NEN5104 column or in the general column
     "soil": {
         "layer_fk": [1, 2, 3, 4, 5],
-        "geotechnical_soil_name": [
-            "klei",
-            "zand",
-            "sterkZandigeKlei",
-            "zand",
-            "zand",
-        ],
+        "geotechnical_soil_name": ["klei", "zand", "sterkZandigeKlei", "zand", "zand"],
         "sand_median_class": [None, "middelgrof", None, "fijn", "fijn"],
         "organic_matter_content_class_nen5104": [
             "zwakOrganisch",

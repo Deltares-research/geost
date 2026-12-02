@@ -22,6 +22,36 @@ NON_PARAMETER_COLUMNS = {
     "penetration_length",
     "depth",
 }
+# Columns that must be numeric in the results of read_header and read_data
+NUMERIC_COLS = [
+    "surface",
+    "final_depth",
+    "predrilled_depth",
+    "depth",
+    "elapsed_time",
+    "cone_resistance",
+    "corrected_cone_resistance",
+    "net_cone_resistance",
+    "magnetic_field_strength_x",
+    "magnetic_field_strength_y",
+    "magnetic_field_strength_z",
+    "magnetic_field_strength_total",
+    "electrical_conductivity",
+    "inclination_ew",
+    "inclination_ns",
+    "inclination_x",
+    "inclination_y",
+    "inclination_resultant",
+    "magnetic_inclination",
+    "magnetic_declination",
+    "local_friction",
+    "pore_ratio",
+    "temperature",
+    "pore_pressure_u1",
+    "pore_pressure_u2",
+    "pore_pressure_u3",
+    "friction_ratio",
+]
 
 
 def read_header(
@@ -78,6 +108,7 @@ def read_header(
     if header.empty:
         return header
 
+    header = _util.cast_numeric(header, NUMERIC_COLS)
     header["x"] = header.geometry.x
     header["y"] = header.geometry.y
     header["end"] = header["surface"] - header["final_depth"]
@@ -137,6 +168,7 @@ def read_data(
     if data.empty:
         return data
 
+    data = _util.cast_numeric(data, NUMERIC_COLS)
     data = data.sort_values(["bro_id", "depth"], ignore_index=True)
     return _util.finalize_result(data, read_geometry, drop_all_missing)
 
