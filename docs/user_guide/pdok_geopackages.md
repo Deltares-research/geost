@@ -118,6 +118,22 @@ distributions = bhrgt.read_particle_distributions(
 )
 ```
 
+### BHR-P
+
+BHR-P GeoPackages are read with {func}`geost.read_bhrp_geopackage`. The layers include the soil
+type and fraction distribution. Other tables, such as the sample analysis data (as a dictionary
+of DataFrames) and particle size distributions, are available in `geost.io.pdok_geopackage.bhrp`:
+
+```python
+import geost
+from geost.io.pdok_geopackage import bhrp
+
+collection = geost.read_bhrp_geopackage("data/bro/bhrp.gpkg")
+
+intervals = bhrp.read_interval_data("data/bro/bhrp.gpkg", read_geometry=False)
+dry_bulk_density = intervals["dry_bulk_density"]
+```
+
 ### CPT
 
 CPT GeoPackages are read in the same way with {func}`geost.read_cpt_geopackage`, which returns
@@ -133,10 +149,11 @@ collection = geost.read_cpt_geopackage("data/bro/cpt.gpkg", bro_ids=["CPT0000000
 # List the parameters that can be used to filter CPTs
 cpt.list_available_parameters("data/bro/cpt.gpkg")
 
-# Only CPTs that measured these parameters (use parameter_match="any" for at least one)
+# Only CPTs that measured specific parameters
 collection = geost.read_cpt_geopackage(
     "data/bro/cpt.gpkg",
     with_parameters=["cone_resistance", "friction_ratio", "pore_pressure_u2"],
+    parameter_match="all",  # use parameter_match="any" for at least one
 )
 
 header = cpt.read_header("data/bro/cpt.gpkg")
