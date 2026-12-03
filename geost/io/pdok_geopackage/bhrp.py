@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -16,8 +17,8 @@ GEOMETRY_LAYER = "borehole_research"
 HEADER_NUMERIC_COLS = [
     "surface",
     "root_penetrable_depth",
-    "mean_highest_groundwater_level",
-    "mean_lowest_groundwater_level",
+    "ghg",
+    "glg",
 ]
 LAYER_NUMERIC_COLS = [
     "surface",
@@ -69,10 +70,8 @@ def read_header(
     (from the geometry) are added to the result. BHR-P has no final depth, so no "end"
     column is available.
 
-    Besides the borehole properties, the header contains the site characteristics, the
-    soil classification and the feature bottoms. A soil classification can have more
-    than one feature bottom; these are stored comma-separated in "feature_bottom" and
-    "feature_bottom_depth" (ordered by depth).
+    Besides the borehole properties, the header contains the site characteristics and
+    the soil classification.
 
     Parameters
     ----------
@@ -138,9 +137,8 @@ def read_layers(
     """
     Read the soil layers from a BHR-P geopackage with their soil type and fraction
     distribution. A soil layer can consist of several layer components (horizons, e.g.
-    "A" and "Cw") with the same boundaries. These are condensed into one layer: text
-    values that differ are joined with "/" (e.g. "horizon_code" "A/Cw") and for the
-    other columns the first non-missing value is used.
+    "A" and "Cw") with the same boundaries. These are returned as separate rows; use
+    :func:`read_bhrp_geopackage` to obtain one collapsed row per layer.
 
     The columns "gravel_perc", "shell_matter_perc", "organic_matter_perc" and
     "fine_fraction_perc" are the mass percentages of the complete fraction distribution
@@ -170,8 +168,8 @@ def read_layers(
     Returns
     -------
     gpd.GeoDataFrame | pd.DataFrame
-        One row per layer, sorted by "bro_id" and "upper_boundary". If no layers are
-        found, the empty result is returned.
+        One row per layer component, sorted by "bro_id" and "lower_boundary". If no
+        layers are found, the empty result is returned.
 
     Examples
     --------
@@ -193,50 +191,9 @@ def read_layers(
         return layers
 
     layers = _util.cast_numeric(layers, LAYER_NUMERIC_COLS)
-    layers = _collapse_horizons(layers)
+    layers = layers.sort_values(["bro_id", "lower_boundary"], ignore_index=True)
 
     return _util.finalize_result(layers, read_geometry, drop_all_missing)
-
-
-def _collapse_horizons(
-    layers: gpd.GeoDataFrame | pd.DataFrame,
-):  # TODO: check implementation
-    """
-    Combine layer components (horizons) with identical boundaries into one layer. Text
-    values that differ between the components are joined with "/" (e.g. "A/Cw"); for
-    other columns the first non-missing value is used. The result is sorted by "bro_id"
-    and "upper_boundary".
-    """
-    keys = ["bro_id", "upper_boundary", "lower_boundary"]
-    layers = layers.sort_values(["bro_id", "upper_boundary"], ignore_index=True)
-    duplicated = layers.duplicated(keys, keep=False)
-    if not duplicated.any():
-        return layers
-
-    components = layers[duplicated]
-    grouped = components.groupby(keys, sort=False)
-    collapsed = grouped.head(1).set_index(keys)
-    text_cols = [
-        col
-        for col in layers.columns.difference(keys)
-        if pd.api.types.is_object_dtype(layers[col])
-        or pd.api.types.is_string_dtype(layers[col])
-    ]
-    for col in layers.columns.difference(keys + ["geometry"]):
-        collapsed[col] = grouped[col].first()
-    for col in text_cols:
-        n_values = grouped[col].nunique()
-        differing = n_values.index[n_values > 1]
-        if len(differing) == 0:
-            continue
-        values = components.dropna(subset=[col]).set_index(keys).loc[differing, col]
-        collapsed.loc[differing, col] = values.groupby(level=keys, sort=False).agg(
-            lambda s: "/".join(dict.fromkeys(s))
-        )
-
-    collapsed = collapsed.reset_index()[list(layers.columns)]
-    result = pd.concat([layers[~duplicated], collapsed], ignore_index=True)
-    return result.sort_values(["bro_id", "upper_boundary"], ignore_index=True)
 
 
 def read_interval_data(
@@ -373,6 +330,68 @@ def read_particle_distributions(
     return _util.finalize_result(result, read_geometry, drop_all_missing)
 
 
+def _collapse_horizons(layers: gpd.GeoDataFrame | pd.DataFrame):
+    """
+    Combine layer components (horizons) with identical boundaries into one layer. Numeric
+    values are averaged and other values are taken from the first component, except for
+    "horizon_code" and "volume_percentage", which keep all component values as a tuple.
+    If the components have different soil names, "standard_soil_name" and
+    "pedological_soil_name" keep all names as a string of a tuple. The result is sorted
+    by "bro_id" and "upper_boundary". A warning is raised if layers are collapsed.
+
+    """
+    keys = ["bro_id", "upper_boundary", "lower_boundary"]
+
+    duplicated = layers.duplicated(keys, keep=False)
+    if not duplicated.any():
+        return layers
+
+    warnings.warn(
+        "Cores were found with identical boundaries for multiple horizons and were collapsed "
+        "into one layer; use geost.io.pdok_geopackage.bhrp.read_layers to obtain the raw data, "
+        "with the separate horizons.",
+        UserWarning,
+        stacklevel=2,
+    )
+    mixed = layers[duplicated]
+    not_mixed = layers[~duplicated].set_index(keys)
+
+    data_cols = mixed.columns[~mixed.columns.isin(keys)]
+    agg_funcs = {
+        col: "mean" if pd.api.types.is_numeric_dtype(mixed[col]) else "first"
+        for col in data_cols
+    }
+    # set aggregation for special columns, values must be kept unique
+    for col in ("horizon_code", "volume_percentage"):
+        if col in agg_funcs:
+            agg_funcs[col] = tuple
+
+    mixed_grouped = mixed.groupby(keys, sort=False)
+
+    collapsed = mixed_grouped.agg(agg_funcs)
+
+    # Find layers with mixed lithology and collapse them if needed
+    soil_cols = [
+        col
+        for col in ("standard_soil_name", "pedological_soil_name")
+        if col in data_cols
+    ]
+    if soil_cols:
+        n_unique = mixed_grouped[soil_cols].transform("nunique").max(axis=1)
+        mixed_lith = mixed[n_unique > 1]
+        if not mixed_lith.empty:
+            mixed_lith = (
+                mixed_lith.groupby(keys)
+                .agg({col: tuple for col in soil_cols})
+                .astype(str)
+            )
+            collapsed.loc[mixed_lith.index, soil_cols] = mixed_lith
+
+    result = pd.concat([not_mixed, collapsed]).sort_index().reset_index()
+
+    return result[layers.columns]  # Restore original column order
+
+
 def read_bhrp_geopackage(
     file: str | Path,
     bro_ids: str | list | None = None,
@@ -383,7 +402,9 @@ def read_bhrp_geopackage(
     """
     Read a BHR-P geopackage into a :class:`~geost.base.Collection` with the layers as
     data and the borehole header as header. All boreholes must share one vertical datum.
-    Boreholes without a surface level are dropped from both tables.
+    Boreholes without a surface level are dropped from both tables. Layer components
+    (horizons) with identical boundaries are collapsed into one layer and a warning is
+    raised; use :func:`read_layers` for the uncollapsed components.
 
     Parameters
     ----------
@@ -430,6 +451,8 @@ def read_bhrp_geopackage(
 
     if header.empty or data.empty:
         raise ValueError("No boreholes found for the given filters.")
+
+    data = _collapse_horizons(data)
 
     # Drop the missing surface rows to avoid validation errors and warnings
     return Collection(

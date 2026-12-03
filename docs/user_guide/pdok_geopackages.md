@@ -121,7 +121,9 @@ distributions = bhrgt.read_particle_distributions(
 ### BHR-P
 
 BHR-P GeoPackages are read with {func}`geost.read_bhrp_geopackage`. The layers include the soil
-type and fraction distribution. Other tables, such as the sample analysis data (as a dictionary
+type and fraction distribution. Layer components (horizons) with identical boundaries are
+collapsed into one layer and a warning is raised; use `bhrp.read_layers` to get all components.
+Other tables, such as the sample analysis data (as a dictionary
 of DataFrames) and particle size distributions, are available in `geost.io.pdok_geopackage.bhrp`:
 
 ```python
@@ -130,6 +132,7 @@ from geost.io.pdok_geopackage import bhrp
 
 collection = geost.read_bhrp_geopackage("data/bro/bhrp.gpkg")
 
+layers = bhrp.read_layers("data/bro/bhrp.gpkg", read_geometry=False)
 intervals = bhrp.read_interval_data("data/bro/bhrp.gpkg", read_geometry=False)
 dry_bulk_density = intervals["dry_bulk_density"]
 ```

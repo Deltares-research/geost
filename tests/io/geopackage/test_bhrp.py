@@ -1,5 +1,6 @@
 import re
 import sqlite3
+import warnings
 from contextlib import closing
 from pathlib import Path
 
@@ -93,6 +94,7 @@ DATA = {
     "layer_component": {
         "soil_layer_fk": [1, 1, 2, 3, 4],
         "horizon_code": ["A", "Cw", "C", "A", "A"],
+        "volume_percentage": [60, 40, 100, 100, 100],
         "depositional_characteristic": [
             "fluviatielRijnHoloceen",
             "fluviatielRijnHoloceen",
@@ -105,7 +107,7 @@ DATA = {
         "layer_component_fk": [1, 2, 3, 4, 5],
         "standard_soil_name": [
             "sterkSiltigeKlei",
-            "sterkSiltigeKlei",
+            "zwakZandigeKlei",
             "zwakZandigeKlei",
             "zwakSiltigZand",
             "zwakSiltigZand",
@@ -246,20 +248,14 @@ def test_read_header(bhrp_gpkg):
             "surface",
             "vertical_datum",
             "quality_regime",
-            "discipline",
-            "horizontal_positioning_method",
-            "vertical_positioning_method",
             "boring_start_date",
             "stop_criterion",
-            "description_method",
             "root_penetrable_depth",
-            "mean_highest_groundwater_level",
-            "land_use",
+            "ghg",
             "soil_code_group",
-            "soil_classification_code",
             "soil_class",
-            "feature_bottom",
-            "feature_bottom_depth",
+            "soil_classification_code",
+            "land_use",
             "geometry",
             "x",
             "y",
@@ -275,19 +271,6 @@ def test_read_header(bhrp_gpkg):
     )
     assert_array_equal(header["x"], [5.0, 5.1, 6.0])
     assert_array_equal(header["y"], [52.0, 52.1, 53.0])
-
-
-@pytest.mark.unittest
-def test_read_header_feature_bottoms(bhrp_gpkg):
-    # One row per borehole, also with more than one feature bottom
-    header = bhrp.read_header(bhrp_gpkg)
-    assert_array_equal(
-        header["feature_bottom"].to_list(),
-        ["grofZandGrind,zandPleistoceen", "geen", np.nan],
-    )
-    assert_array_equal(
-        header["feature_bottom_depth"].to_list(), ["0.7,1.5", "", np.nan]
-    )
 
 
 @pytest.mark.unittest
@@ -325,43 +308,73 @@ def test_read_layers(bhrp_gpkg):
             "upper_boundary",
             "lower_boundary",
             "horizon_code",
-            "depositional_characteristic",
             "standard_soil_name",
-            "organic_matter_class",
             "sand_median",
-            "gravel_perc",
-            "shell_matter_perc",
-            "organic_matter_perc",
+            "organic_matter_class",
             "fine_fraction_perc",
+            "gravel_perc",
+            "organic_matter_perc",
+            "shell_matter_perc",
             "lutum_perc",
             "silt_perc",
             "sand_perc",
             "incomplete_organic_matter_perc",
             "incomplete_lutum_perc",
+            "volume_percentage",
+            "depositional_characteristic",
             "anthropogenic",
         ],
     )
-    # Components with identical boundaries are condensed into one layer
-    assert_array_equal(layers["bro_id"], ["BHR1", "BHR1", "BHR2", "BHR3"])
-    assert_array_equal(layers["surface"], [1.083, 1.083, 0.903, np.nan])
-    assert_array_equal(layers["upper_boundary"], [0.0, 0.3, 0.0, 0.0])
-    assert_array_equal(layers["lower_boundary"], [0.3, 1.0, 0.5, 1.0])
-    assert_array_equal(layers["horizon_code"], ["A/Cw", "C", "A", "A"])
+    # Layer components with identical boundaries are returned as separate rows
+    assert_array_equal(layers["bro_id"], ["BHR1", "BHR1", "BHR1", "BHR2", "BHR3"])
+    assert_array_equal(layers["surface"], [1.083, 1.083, 1.083, 0.903, np.nan])
+    assert_array_equal(layers["upper_boundary"], [0.0, 0.0, 0.3, 0.0, 0.0])
+    assert_array_equal(layers["lower_boundary"], [0.3, 0.3, 1.0, 0.5, 1.0])
+    assert_array_equal(layers["horizon_code"], ["A", "Cw", "C", "A", "A"])
+    assert_array_equal(layers["volume_percentage"], [60, 40, 100, 100, 100])
     assert_array_equal(
         layers["standard_soil_name"],
-        ["sterkSiltigeKlei", "zwakZandigeKlei", "zwakSiltigZand", "zwakSiltigZand"],
+        [
+            "sterkSiltigeKlei",
+            "zwakZandigeKlei",
+            "zwakZandigeKlei",
+            "zwakSiltigZand",
+            "zwakSiltigZand",
+        ],
     )
+    assert_array_equal(layers["lutum_perc"], [30, np.nan, np.nan, np.nan, np.nan])
     assert_array_equal(
-        layers["organic_matter_class"].to_list(),
-        ["matigHumeus/zwakHumeus", np.nan, np.nan, np.nan],
+        layers["incomplete_lutum_perc"], [np.nan, 27, np.nan, np.nan, np.nan]
     )
-    # Numeric values of the components are combined (first non-missing value)
-    assert_array_equal(layers["lutum_perc"], [30, np.nan, np.nan, np.nan])
-    assert_array_equal(layers["fine_fraction_perc"], [95, np.nan, np.nan, np.nan])
-    assert_array_equal(layers["incomplete_lutum_perc"], [27, np.nan, np.nan, np.nan])
-    assert_array_equal(
-        layers["incomplete_organic_matter_perc"], [3.5, np.nan, np.nan, np.nan]
+
+
+@pytest.mark.unittest
+def test_collapse_horizons(bhrp_gpkg):
+    layers = bhrp.read_layers(bhrp_gpkg, read_geometry=False)
+    with pytest.warns(UserWarning, match="collapsed into one layer"):
+        collapsed = bhrp._collapse_horizons(layers)
+
+    assert_array_equal(collapsed["bro_id"], ["BHR1", "BHR1", "BHR2", "BHR3"])
+    assert_array_equal(collapsed["upper_boundary"], [0.0, 0.3, 0.0, 0.0])
+    assert_array_equal(collapsed["lower_boundary"], [0.3, 1.0, 0.5, 1.0])
+    assert collapsed["horizon_code"].to_list() == [("A", "Cw"), "C", "A", "A"]
+    assert collapsed["volume_percentage"].to_list() == [(60, 40), 100, 100, 100]
+    assert collapsed["standard_soil_name"].to_list()[0] == str(
+        ("sterkSiltigeKlei", "zwakZandigeKlei")
     )
+    assert_array_equal(collapsed["lutum_perc"], [30, np.nan, np.nan, np.nan])
+    assert_array_equal(collapsed["incomplete_lutum_perc"], [27, np.nan, np.nan, np.nan])
+    assert list(collapsed.columns) == list(layers.columns)
+
+
+@pytest.mark.unittest
+def test_collapse_horizons_no_duplicates_no_warning(bhrp_gpkg):
+    layers = bhrp.read_layers(bhrp_gpkg, read_geometry=False)
+    layers = layers[layers["bro_id"] != "BHR1"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        collapsed = bhrp._collapse_horizons(layers)
+    assert len(collapsed) == len(layers)
 
 
 @pytest.mark.unittest
@@ -488,6 +501,7 @@ def test_read_particle_distributions_invalid_kind(bhrp_gpkg):
 
 
 @pytest.mark.unittest
+@pytest.mark.filterwarnings("ignore:Layers with identical boundaries:UserWarning")
 def test_read_bhrp_geopackage(bhrp_gpkg):
     collection = bhrp.read_bhrp_geopackage(bhrp_gpkg)
 
@@ -508,6 +522,7 @@ def test_read_bhrp_geopackage(bhrp_gpkg):
         (["BHR1", "BHR3"], ["BHR1"]),
     ],
 )
+@pytest.mark.filterwarnings("ignore:Layers with identical boundaries:UserWarning")
 def test_read_bhrp_geopackage_bro_ids(bhrp_gpkg, bro_ids, expected):
     collection = bhrp.read_bhrp_geopackage(bhrp_gpkg, bro_ids=bro_ids)
     assert_array_equal(collection.header["bro_id"], expected)

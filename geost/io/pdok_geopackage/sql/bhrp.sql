@@ -4,28 +4,21 @@ SELECT
     COALESCE(dvp."offset", dvp.water_depth) AS surface,
     dvp.vertical_datum,
     br.quality_regime,
-    br.survey_purpose,
-    br.discipline,
-    dl.horizontal_positioning_method,
-    dvp.vertical_positioning_method,
     b.boring_start_date,
     b.boring_end_date,
     b.stop_criterion,
-    bsd.description_method,
     dbl.sample_quality,
     dbl.root_penetrable_depth,
-    dbl.mean_highest_groundwater_level,
-    dbl.mean_lowest_groundwater_level,
-    sc.land_use,
+    scl.groundwater_table_class,
+    dbl.mean_highest_groundwater_level as ghg,
+    dbl.mean_lowest_groundwater_level as glg,
     sc.drained,
     scl.code_group AS soil_code_group,
-    TRIM(scl.classification_code) AS soil_classification_code,
     scl.soil_class,
     scl.texture_class,
     scl.peat_class,
-    scl.groundwater_table_class,
-    fb.feature_bottom,
-    fb.feature_bottom_depth,
+    TRIM(scl.classification_code) AS soil_classification_code,
+    sc.land_use,
     br.standardized_location
 FROM borehole_research br
 LEFT JOIN delivered_location dl
@@ -42,17 +35,6 @@ LEFT JOIN descriptive_borehole_log dbl
     ON bsd.borehole_sample_description_pk = dbl.borehole_sample_description_fk
 LEFT JOIN soil_classification scl
     ON bsd.borehole_sample_description_pk = scl.borehole_sample_description_fk
-LEFT JOIN (
-    -- A soil classification can have more than one feature bottom
-    SELECT
-        soil_classification_fk,
-        GROUP_CONCAT(feature) AS feature_bottom,
-        GROUP_CONCAT(COALESCE(CAST(begin_depth AS TEXT), '')) AS feature_bottom_depth
-    FROM (SELECT * FROM feature_bottom ORDER BY soil_classification_fk, begin_depth)
-    GROUP BY soil_classification_fk
-) fb
-    ON scl.soil_classification_pk = fb.soil_classification_fk
-
 
 -- name: get_layers
 SELECT
@@ -61,25 +43,21 @@ SELECT
     sl.upper_boundary,
     sl.lower_boundary,
     lc.horizon_code,
-    lc.depositional_characteristic,
-    lc.volume_percentage,
-    lc.saturated_permeability,
-    st.standard_soil_name,
-    st.soil_type_loam_based,
     st.pedological_soil_name,
-    st.organic_matter_class,
+    st.standard_soil_name,
     st.sand_median,
     st.peat_type,
-    st.carbonate_class,
     st.riping_class,
-    st.contains_gravel,
     st.gravel_content_class,
-    st.contains_shell_matter,
+    st.organic_matter_class,
     st.shell_matter_content_class,
-    fd.gravel_content AS gravel_perc,
-    fd.shell_matter_content AS shell_matter_perc,
-    fd.organic_matter_content AS organic_matter_perc,
+    st.carbonate_class,
+    st.contains_gravel,
+    st.contains_shell_matter,
     fd.fine_fraction_content AS fine_fraction_perc,
+    fd.gravel_content AS gravel_perc,
+    fd.organic_matter_content AS organic_matter_perc,
+    fd.shell_matter_content AS shell_matter_perc,
     ffd.clay_content AS lutum_perc,
     ffd.silt_content AS silt_perc,
     ffd.sand_content AS sand_perc,
@@ -87,6 +65,10 @@ SELECT
     ifs.clay_content AS incomplete_lutum_perc,
     ifs.silt_content AS incomplete_silt_perc,
     ifs.sand_content AS incomplete_sand_perc,
+    lc.volume_percentage,
+    lc.saturated_permeability,
+    lc.depositional_characteristic,
+    st.soil_type_loam_based,
     sl.anthropogenic,
     br.standardized_location
 FROM borehole_research br
