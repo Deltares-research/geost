@@ -1,14 +1,12 @@
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import geopandas as gpd
 import pandas as pd
+from pyproj import CRS
 
 from geost.base import Collection
 from geost.io.pdok_geopackage import _queries, _util
-
-if TYPE_CHECKING:
-    from pyproj import CRS
 
 BHRGT = "bhrgt"
 GEOMETRY_LAYER = "borehole_research"
