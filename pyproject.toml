@@ -49,12 +49,17 @@ dependencies = [
     "shapely",
     "pydap",
 	"platformdirs",
+    "typer-slim",
+    "pyogrio",
 ]
 
 [project.urls]
 Homepage = "https://github.com/Deltares-research/geost"
 Repository = "https://github.com/Deltares-research/geost"
 Issues = "https://github.com/Deltares-research/geost/issues"
+
+[project.scripts]
+geost = "geost.cli:app"
 
 [tool.hatch.version]
 path = "geost/__init__.py"
@@ -102,6 +107,8 @@ pre-commit = "*"
 platformdirs = "*"
 pyinstrument = "*"
 xyzservices = "*"
+typer-slim = "*"
+pyogrio = "*"
 
 [tool.pixi.pypi-dependencies]
 geost = { path = ".", editable = true }
@@ -142,6 +149,7 @@ markers = [
 ]
 filterwarnings = [
     "ignore:.*The GeoST function.*:DeprecationWarning",
+    "ignore:.*The GeoST class.*:DeprecationWarning",
 ]
 
 [tool.coverage.report]
