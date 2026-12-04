@@ -1,12 +1,22 @@
+from __future__ import annotations
+
+import json
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Iterable
 
 import geopandas as gpd
 import pandas as pd
 from pyogrio.errors import FieldError
 
+from geost.utils import conversion
+from geost.validation.column_names import check_positional_column_presence
 
+if TYPE_CHECKING:
+    from geost.base import Collection
+
+
+# TODO: This one will also be deprecated when we remove geost.read_table
 def _pandas_read(file: str | Path, **kwargs) -> pd.DataFrame:
     """
     Read parquet file.
@@ -32,9 +42,15 @@ def _pandas_read(file: str | Path, **kwargs) -> pd.DataFrame:
     file = Path(file)
     suffix = file.suffix
     if suffix in {".parquet", ".pq"}:
-        return pd.read_parquet(file, **kwargs)
+        return pd.read_parquet(file, engine="pyarrow", **kwargs)
     elif suffix in {".csv", ".txt", ".tsv"}:
-        return pd.read_csv(file, **kwargs)
+        geost_attrs = _geost_attrs_from_csv(file)
+        if geost_attrs is not None:
+            data = pd.read_csv(file, skiprows=1, **kwargs)
+            data.attrs = geost_attrs
+        else:
+            data = pd.read_csv(file, **kwargs)
+        return data
     elif suffix in {".xls", ".xlsx"}:  # pragma: no cover
         return pd.read_excel(
             file, **kwargs
@@ -77,83 +93,64 @@ def _geopandas_read(file: str | Path, **kwargs) -> gpd.GeoDataFrame:
         raise ValueError(f"File type {file.suffix} is not supported by geopandas.")
 
 
-def csv_to_parquet(file: str | Path, out_file: str | Path = None, **kwargs) -> None:
+def _geost_data_to_collection(
+    data: pd.DataFrame,
+    coordinate_names: tuple[str, str] | None = None,
+    include_in_header: str | Iterable[str] | None = None,
+    column_mapper: dict | None = None,
+) -> Collection:
+    if column_mapper:
+        data = data.rename(columns=column_mapper)
+
+    check_positional_column_presence(data)
+    data = conversion.adjust_z_coordinates(data)
+
+    # Get stored collection attributes if present.
+    if geost_attrs := data.attrs.get("geost"):
+        data_columns = geost_attrs.get("data_columns")
+        include_in_header = geost_attrs.get("header_columns")
+        crs = geost_attrs.get("crs")
+        vertical_datum = geost_attrs.get("vertical_datum")
+        metadata = geost_attrs.get("metadata")
+    else:
+        crs = None
+        vertical_datum = None
+        metadata = None
+
+    data = data.gst.to_collection(
+        crs=crs,
+        vertical_datum=vertical_datum,
+        coordinate_names=coordinate_names,
+        include_in_header=include_in_header,
+        metadata=metadata,
+    )
+
+    if geost_attrs:
+        data.data = data.data[data_columns]
+
+    return data
+
+
+def _geost_attrs_from_csv(file: str | Path) -> dict[str, Any]:
     """
-    Convert csv table to parquet.
+    Extract GeoST attributes from a CSV file.
 
     Parameters
     ----------
     file : str | Path
-        Path to csv file to convert.
-    out_file : str | Path, optional
-        Path to parquet file to be written. If not provided it will use the path of
-        'file'.
-    **kwargs
-        pandas.read_csv kwargs. See pandas.read_csv documentation.
+        Path to the CSV file to read.
 
-    Raises
-    ------
-    TypeError
-        If 'file' is not a csv file
+    Returns
+    -------
+    dict[str, Any]
+        Dictionary containing the GeoST attributes.
     """
-    file = Path(file)
-    if file.suffix != ".csv":
-        raise TypeError(f"File must be a csv file, but a {file.suffix}-file was given")
+    with open(file, "r", encoding="utf-8") as f:
+        first_line = f.readline().rstrip("\n")
 
-    df = pd.read_csv(file, **kwargs)
-    if out_file is None:
-        df.to_parquet(file.parent / (file.stem + ".parquet"))
-    else:
-        df.to_parquet(out_file)
-
-
-def excel_to_parquet(file: str | Path, out_file: str | Path = None, **kwargs) -> None:
-    """
-    Convert excel table to parquet.
-
-    Parameters
-    ----------
-    file : str | Path
-        Path to excel file to convert.
-    out_file : str | Path, optional
-        Path to parquet file to be written. If not provided it will use the path of
-        'file'.
-    **kwargs
-        pandas.read_excel kwargs. See pandas.read_excel documentation.
-
-    Raises
-    ------
-    TypeError
-        If 'file' is not an xlsx or xls file.
-    """
-    file = Path(file)
-    if file.suffix not in {".xlsx", ".xls"}:
-        raise TypeError(
-            f"File must be an excel file, but a {file.suffix}-file was given"
-        )
-
-    df = pd.read_excel(file, **kwargs)
-    if out_file is None:
-        df.to_parquet(file.parent / (file.stem + ".parquet"))
-    else:
-        df.to_parquet(out_file)
-
-
-def save_pickle(data: Any, path: str | Path, **kwargs) -> None:
-    """
-    Save object as a pickle file (.pkl, .pickle) using Pandas to_pickle.
-
-    Parameters
-    ----------
-    data : Any
-        Object to save.
-    path : str | Path
-        Path to pickle file.
-    **kwargs
-            pd.to_pickle kwargs. See relevant Pandas documentation.
-
-    """
-    pd.to_pickle(data, path, **kwargs)
+    if first_line.startswith("#GEOSTATTRS#"):
+        return json.loads(first_line[12:])
+    return None
 
 
 def _to_geopackage(
@@ -173,6 +170,30 @@ def _to_geopackage(
     except FieldError as e:
         e.add_note(f"Invalid column name in {error_note}, cannot write GPKG.")
         raise e
+
+
+def _vertical_datum_from_header(header: gpd.GeoDataFrame) -> str | None:
+    """
+    Extract the vertical datum from the header GeoDataFrame. This assumes that the column
+    "vertical_datum" exists in the header and contains the vertical datum information.
+
+    The column "vertical_datum" will be present when reading parsing BRO XML data
+
+    Parameters
+    ----------
+    header : gpd.GeoDataFrame
+        Header GeoDataFrame containing the vertical datum information.
+
+    Returns
+    -------
+    str | None
+        Vertical datum if present and unique for all surveys, otherwise None.
+    """
+    if "vertical_datum" in header.columns:
+        unique_vertdats = set(header["vertical_datum"])
+        if len(unique_vertdats) == 1:
+            return unique_vertdats.pop()
+    return None
 
 
 def create_connection(database: str | Path):

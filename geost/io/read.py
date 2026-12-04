@@ -1,3 +1,4 @@
+import ast
 import warnings
 from pathlib import Path
 from typing import Any, Iterable, Literal
@@ -28,12 +29,184 @@ LLG_COLUMN_MAPPING = {
 }
 
 
+def read_csv(
+    file: str | Path,
+    coordinate_names: tuple[str, str] | None = None,
+    include_in_header: str | Iterable[str] | None = None,
+    column_mapper: dict | None = None,
+    **kwargs,
+) -> Collection:
+    """
+    Read a CSV file into a GeoST Collection
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the CSV file to be read.
+    coordinate_names : tuple[str, str], optional
+        Tuple specifying the names of the columns to be used as coordinates for the
+        geometry column. The default is None, which means that it automatically tries
+        to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
+        :py:mod:`~geost.validation.column_names`). If not found, no geometry column
+        will be created.
+    include_in_header: str | Iterable[str] | None, optional
+        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+        this option is ignored and the header columns will be assigned automatically.
+        The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
+    column_mapper: dict, optional
+        Mapping from column names in the input file to GeoST positional column names. Use
+        this when your file uses non-standard names which cannot be recognized automatically
+        as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
+        'van': 'top', 'tot': 'bottom'}). See :data:`geost.validation.column_names.POSITIONAL_COLUMN_NAMES`
+        for the accepted column names for each positional column type. If no valid survey-id
+        (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
+        columns trigger warnings and may limit functionality.
+    **kwargs
+        Optional keyword arguments for Pandas.read_csv.
+
+
+    Returns
+    -------
+    :class:`~geost.base.Collection` or `pd.DataFrame`
+        Instance of :class:`~geost.base.Collection` when `as_collection=True` or `pd.DataFrame`
+        otherwise.
+
+    """
+    geost_attrs = io_helpers._geost_attrs_from_csv(file)
+    if geost_attrs is not None:
+        data = pd.read_csv(file, skiprows=1, **kwargs)
+        data.attrs = geost_attrs
+    else:
+        data = pd.read_csv(file, **kwargs)
+
+    collection = io_helpers._geost_data_to_collection(
+        data,
+        coordinate_names=coordinate_names,
+        include_in_header=include_in_header,
+        column_mapper=column_mapper,
+    )
+
+    return collection
+
+
+def read_parquet(
+    file: str | Path,
+    coordinate_names: tuple[str, str] | None = None,
+    include_in_header: str | Iterable[str] | None = None,
+    column_mapper: dict | None = None,
+    bbox: tuple[float, float, float, float] | None = None,
+    **kwargs,
+) -> Collection:
+    """
+    Read a GeoST stored parquet file into a Collection.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the parquet file to be read.
+    coordinate_names : tuple[str, str], optional
+        Tuple specifying the names of the columns to be used as coordinates for the
+        geometry column. The default is None, which means that it automatically tries
+        to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
+        :py:mod:`~geost.validation.column_names`). If not found, no geometry column
+        will be created.
+    include_in_header: str | Iterable[str] | None, optional
+        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+        this option is ignored and the header columns will be assigned automatically.
+        The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
+    column_mapper: dict, optional
+        Mapping from column names in the input file to GeoST positional column names. Use
+        this when your file uses non-standard names which cannot be recognized automatically
+        as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
+        'van': 'top', 'tot': 'bottom'}). See :data:`geost.validation.column_names.POSITIONAL_COLUMN_NAMES`
+        for the accepted column names for each positional column type. If no valid survey-id
+        (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
+        columns trigger warnings and may limit functionality.
+    bbox: tuple[float, float, float, float] | None, optional
+        Bounding box to filter the data when reading the parquet file. The format is
+        (minx, miny, maxx, maxy). If None, no bounding box filtering is applied. This
+        only works if the parquet file was saved from a GeoST collection with geometry
+        information.
+    **kwargs
+        Additional keyword arguments for pyarrow,parquet.read_table.
+
+    Returns
+    -------
+    Collection
+        Instance of :class:`~geost.base.Collection`.
+
+    """
+    if bbox is not None:
+        data = gpd.read_parquet(file, bbox=bbox, **kwargs)
+    else:
+        data = pd.read_parquet(file, engine="pyarrow", **kwargs)
+
+    collection = io_helpers._geost_data_to_collection(
+        data,
+        coordinate_names=coordinate_names,
+        include_in_header=include_in_header,
+        column_mapper=column_mapper,
+    )
+
+    return collection
+
+
+def read_excel(
+    file: str | Path,
+    coordinate_names: tuple[str, str] | None = None,
+    include_in_header: str | Iterable[str] | None = None,
+    column_mapper: dict | None = None,
+    **kwargs,
+) -> Collection:
+    """
+    Read a GeoST stored Excel file into a Collection.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the Excel file to be read.
+    coordinate_names : tuple[str, str], optional
+        Tuple specifying the names of the columns to be used as coordinates for the
+        geometry column. The default is None, which means that it automatically tries
+        to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
+        :py:mod:`~geost.validation.column_names`). If not found, no geometry column
+        will be created.
+    include_in_header: str | Iterable[str] | None, optional
+        Columns to aditionally include in the header. If reading an Excel file with GeoST attributes,
+        this option is ignored and the header columns will be assigned automatically.
+        The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
+    column_mapper: dict, optional
+        Mapping from column names in the input file to GeoST positional column names. Use
+        this when your file uses non-standard names which cannot be recognized automatically
+        as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
+        'van': 'top', 'tot': 'bottom'}). See :data:`geost.validation.column_names.POSITIONAL_COLUMN_NAMES`
+        for the accepted column names for each positional column type. If no valid survey-id
+        (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
+        columns trigger warnings and may limit functionality.
+    **kwargs
+        Additional keyword arguments for Pandas.read_excel.
+
+    Returns
+    -------
+    Collection
+        Instance of :class:`~geost.base.Collection`.
+
+    """
+    data = pd.read_excel(file, **kwargs)
+    collection = io_helpers._geost_data_to_collection(
+        data,
+        coordinate_names=coordinate_names,
+        include_in_header=include_in_header,
+        column_mapper=column_mapper,
+    )
+
+    return collection
+
+
+@future_deprecation_warning(alternative_func=[read_csv, read_parquet, read_excel])
 def read_table(
     file: str | Path,
     as_collection: bool = True,
-    crs: str | int | CRS = None,
-    vertical_datum: str | int | CRS = None,
-    has_inclined: bool = False,
     coordinate_names: tuple[str, str] = None,
     include_in_header: str | Iterable[str] | None = None,
     column_mapper: dict = None,
@@ -53,15 +226,6 @@ def read_table(
     as_collection : bool, optional
         If True, the table will be read as a :class:`~geost.base.Collection`. If False,
         a `pd.DataFrame` is returned. The default is True.
-    crs : str | int | CRS, optional
-        EPSG of the data's horizontal reference. Takes anything that can be interpreted
-        by pyproj.crs.CRS.from_user_input(). The default is None, which means no CRS will
-        be assigned to the resulting Collection. Only used if `as_collection=True`.
-    vertical_datum : str | int | CRS, optional
-        Vertical datum for the collection. The default is None. Only used if
-        `as_collection=True`.
-    has_inclined : bool, optional
-        Indicates whether the collection has inclined data. The default is False.
     coordinate_names : tuple[str, str], optional
         Tuple specifying the names of the columns to be used as coordinates for the
         geometry column. The default is None, which means that it automatically tries
@@ -69,8 +233,9 @@ def read_table(
         :py:mod:`~geost.validation.column_names`). If not found, no geometry column
         will be created.
     include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. The default is None, which means
-        that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
+        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+        this option is ignored and the header columns will be assigned automatically.
+        The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
     column_mapper: dict, optional
         Mapping from column names in the input file to GeoST positional column names. Use
         this when your file uses non-standard names which cannot be recognized automatically
@@ -103,7 +268,6 @@ def read_table(
     ... )
 
     """
-
     data = io_helpers._pandas_read(file, **kwargs)
 
     if column_mapper:
@@ -113,199 +277,82 @@ def read_table(
     data = conversion.adjust_z_coordinates(data)
 
     if as_collection:
+        # Get stored collection attributes if present (only available in parquet files).
+        if geost_attrs := data.attrs.get("geost"):
+            data_columns = geost_attrs.get("data_columns")
+            include_in_header = geost_attrs.get("header_columns")
+            crs = geost_attrs.get("crs")
+            vertical_datum = geost_attrs.get("vertical_datum")
+            metadata = geost_attrs.get("metadata")
+        else:
+            crs = None
+            vertical_datum = None
+            metadata = None
+
         data = data.gst.to_collection(
             crs=crs,
             vertical_datum=vertical_datum,
-            has_inclined=has_inclined,
             coordinate_names=coordinate_names,
             include_in_header=include_in_header,
+            metadata=metadata,
         )
+
+        if geost_attrs:
+            data.data = data.data[data_columns]
 
     return data
 
 
-@future_deprecation_warning(alternative_func=read_table)
-def read_borehole_table(
-    file: str | Path,
-    as_collection: bool = True,
-    crs: str | int | CRS = None,
-    vertical_datum: str | int | CRS = None,
-    has_inclined: bool = False,
-    coordinate_names: tuple[str, str] = None,
-    include_in_header: str | Iterable[str] | None = None,
-    column_mapper: dict = None,
-    **kwargs,
-) -> Collection | pd.DataFrame:
+def read_geopackage(file: str | Path):
     """
-    Read tabular borehole information from a file (parquet, csv or Excel) that includes
-    row data for each (borehole) layer.
+    Read a GeoST stored Geopackage file of `geost.base.Collection` objects. The Geopackage
+    contains the Collection's "header", "data" and "metadata" attributes as layers which
+    are read into the specified Collection.
 
     Parameters
     ----------
     file : str | Path
-        Path to the file to be read. Depending on the file extension, the corresponding
-        Pandas read function will automatically be used. This can be either .parquet,
-        .csv or .xlsx. Optional keyword arguments that can be given in the specific Pandas
-        read function can be passed via the `kwargs` argument.
-    as_collection : bool, optional
-        If True, the borehole table will be read as a :class:`~geost.base.Collection`. If
-        False, a `pd.DataFrame` is returned. The default is True.
-    crs : str | int | CRS, optional
-        EPSG of the data's horizontal reference. Takes anything that can be interpreted
-        by pyproj.crs.CRS.from_user_input(). The default is None, which means no CRS will
-        be assigned to the resulting Collection. Only used if `as_collection=True`.
-    vertical_datum : str | int | CRS, optional
-        Vertical datum for the collection. The default is None. Only used if
-        `as_collection=True`.
-    has_inclined : bool, optional
-        Indicates whether the collection has inclined data. The default is False.
-    coordinate_names : tuple[str, str], optional
-        Tuple specifying the names of the columns to be used as coordinates for the
-        geometry column. The default is None, which means that it automatically tries
-        to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
-        :py:mod:`~geost.validation.column_names` ). If not found, no geometry column
-        will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. The default is None, which means
-        that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
-        Mapping from column names in the input file to GeoST positional column names. Use
-        this when your file uses non-standard names which cannot be recognized automatically
-        as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
-        'van': 'top', 'tot': 'bottom'}). See :data:`geost.validation.column_names.POSITIONAL_COLUMN_NAMES`
-        for the accepted column names for each positional column type. If no valid survey-id
-        (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
-        columns trigger warnings and may limit functionality.
-    **kwargs
-        Optional keyword arguments for Pandas.read_parquet, Pandas.read_csv or
-        Pandas.read_excel depending on the file extension.
+        GeoST stored Geopackage file of a `geost.base.Collection` object.
 
     Returns
     -------
-    :class:`~geost.base.Collection` or `pd.DataFrame`
-        Instance of :class:`~geost.base.Collection` when `as_collection=True` or `pd.DataFrame`
-        otherwise.
+    `geost.base.Collection`
 
     Examples
     --------
-    Suppose we have a file of boreholes with columns 'nr', 'x', 'y', 'maaiveld', 'end',
-    'top' and 'bottom'. The column 'maaiveld' corresponds to the required column
-    'surface' in GeoST and thus needs to be remapped. The x and y-coordinates are given
-    in WGS84 UTM 31N whereas the vertical datum is given in the Belgian Ostend height
-    vertical datum, so we specify these in the `coll_kwargs` so these will be used in the
-    `to_collection` method:
+    Any GeoST `Collection` object can be stored as a geopackage file:
 
-    >>> from geost import read_borehole_table
-    >>> collection_kwargs = {
-    ...     "include_in_header": ["nr", "x", "y", "surface", "end"],
-    ...     "has_inclined": False,
-    ... }
-    >>> collection = read_borehole_table(
-    ...     file, column_mapper={'maaiveld': 'surface'}, **collection_kwargs
-    ... )
+    >>> original_collection = geost.data.boreholes_usp()
+    >>> original_collection
+    Collection:
+    # header = 67
+    >>> original_collection.to_geopackage("./collection.gpkg")
 
-    """
-    boreholes = io_helpers._pandas_read(file, **kwargs)
+    Reading the stored collection using `geost.read_collection_geopackage` returns the
+    stored collection:
 
-    if column_mapper:
-        boreholes = boreholes.rename(columns=column_mapper)
-
-    check_positional_column_presence(boreholes)
-    boreholes = conversion.adjust_z_coordinates(boreholes)
-
-    if as_collection:
-        boreholes = boreholes.gst.to_collection(
-            crs=crs,
-            vertical_datum=vertical_datum,
-            has_inclined=has_inclined,
-            coordinate_names=coordinate_names,
-            include_in_header=include_in_header,
-        )
-
-    return boreholes
-
-
-@future_deprecation_warning(alternative_func=read_table)
-def read_cpt_table(
-    file: str | Path,
-    as_collection: bool = True,
-    crs: str | int | CRS = None,
-    vertical_datum: str | int | CRS = None,
-    has_inclined: bool = False,
-    coordinate_names: tuple[str, str] = None,
-    include_in_header: str | Iterable[str] | None = None,
-    column_mapper: dict = None,
-    **kwargs,
-) -> Collection | pd.DataFrame:
-    """
-    Read tabular CPT information. This is a file (parquet, csv or Excel) that includes
-    row data for each CPT depth interval.
-
-    Parameters
-    ----------
-    file : str | Path
-        Path to the file to be read. Depending on the file extension, the corresponding
-        Pandas read function will automatically be used. This can be either .parquet,
-        .csv or .xlsx. Optional keyword arguments that can be given in the specific Pandas
-        read function can be passed as kwargs.
-    as_collection : bool, optional
-        If True, the cpt table will be read as a :class:`~geost.base.Collection`. If
-        False, a `pd.DataFrame` is returned. The default is True.
-    crs : str | int | CRS, optional
-        EPSG of the data's horizontal reference. Takes anything that can be interpreted
-        by pyproj.crs.CRS.from_user_input(). The default is None, which means no CRS will
-        be assigned to the resulting Collection. Only used if `as_collection=True`.
-    vertical_datum : str | int | CRS, optional
-        Vertical datum for the collection. The default is None. Only used if
-        `as_collection=True`.
-    has_inclined : bool, optional
-        Indicates whether the collection has inclined data. The default is False.
-    coordinate_names : tuple[str, str], optional
-        Tuple specifying the names of the columns to be used as coordinates for the
-        geometry column. The default is None, which means that it automatically tries
-        to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
-        :py:mod:`~geost.validation.column_names` ). If not found, no geometry column
-        will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. The default is None, which means
-        that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
-        Mapping from column names in the input file to GeoST positional column names. Use
-        this when your file uses non-standard names which cannot be recognized automatically
-        as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
-        'diepte': 'bottom'}). See :data:`geost.validation.column_names.POSITIONAL_COLUMN_NAMES`
-        for the accepted column names for each positional column type. If no valid survey-id
-        (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
-        columns trigger warnings and may limit functionality.
-    **kwargs
-        Optional keyword arguments for Pandas.read_parquet, Pandas.read_csv or
-        Pandas.read_excel depending on the file extension.
-
-    Returns
-    -------
-    :class:`~geost.base.Collection` or `pd.DataFrame`
-        Instance of :class:`~geost.base.Collection` when `as_collection=True` or `pd.DataFrame`
-        otherwise.
+    >>> collection = geost.read_collection_geopackage("./collection.gpkg")
+    >>> collection
+    Collection:
+    # header = 67
 
     """
-    cpts = io_helpers._pandas_read(file, **kwargs)
+    header = gpd.read_file(file, layer="header")
+    data = gpd.read_file(file, layer="data")
+    attributes = gpd.read_file(file, layer="attributes")
+    attributes = dict(zip(attributes["index"], attributes["geost"]))
 
-    if column_mapper:
-        cpts = cpts.rename(columns=column_mapper)
+    return Collection(
+        data=data,
+        header=header,
+        vertical_datum=attributes["vertical_datum"],
+        metadata=ast.literal_eval(attributes["metadata"]),
+    )
 
-    check_positional_column_presence(cpts)
-    cpts = conversion.adjust_z_coordinates(cpts)
 
-    if as_collection:
-        cpts = cpts.gst.to_collection(
-            crs=crs,
-            vertical_datum=vertical_datum,
-            has_inclined=has_inclined,
-            coordinate_names=coordinate_names,
-            include_in_header=include_in_header,
-        )
-
-    return cpts
+@future_deprecation_warning(alternative_func=read_geopackage)
+def read_collection_geopackage(file: str | Path):
+    return read_geopackage(file)
 
 
 def read_nlog_cores(file: str | Path, **kwargs) -> Collection:
@@ -357,7 +404,7 @@ def read_nlog_cores(file: str | Path, **kwargs) -> Collection:
     data = data.merge(header[["nr", "surface", "end"]], on="nr", how="left")
     data = conversion.adjust_z_coordinates(data)
 
-    return Collection(data, header=header, has_inclined=True, vertical_datum=5709)
+    return Collection(data, header=header, vertical_datum=5709)
 
 
 def read_xml_boris(
@@ -445,7 +492,7 @@ def read_bhrgt(
     https://deltares-research.github.io/geost/api_reference/generated/geost.bro_api_read.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_bhrgt,
         company=company,
@@ -458,6 +505,7 @@ def read_bhrgt(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     return Collection(data, header=header, vertical_datum=vertical_datum)
 
@@ -510,7 +558,7 @@ def read_bhrgt_samples(
     https://deltares-research.github.io/geost/api_reference/generated/bhrgt_samples.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_bhrgt_samples,
         company=company,
@@ -523,6 +571,7 @@ def read_bhrgt_samples(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     if "beginDepth" in data.columns or "endDepth" in data.columns:
         data = data.rename(columns={"beginDepth": "top", "endDepth": "bottom"})
@@ -587,7 +636,7 @@ def read_bhrp(
     https://deltares-research.github.io/geost/api_reference/generated/geost.bro_api_read.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_bhrp,
         company=company,
@@ -600,6 +649,7 @@ def read_bhrp(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     return Collection(data, header=header, vertical_datum=vertical_datum)
 
@@ -653,7 +703,7 @@ def read_bhrg(
     https://deltares-research.github.io/geost/api_reference/generated/geost.bro_api_read.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_bhrg,
         company=company,
@@ -666,6 +716,7 @@ def read_bhrg(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     return Collection(data, header=header, vertical_datum=vertical_datum)
 
@@ -719,7 +770,7 @@ def read_sfr(
     https://deltares-research.github.io/geost/api_reference/generated/geost.bro_api_read.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_sfr,
         company=company,
@@ -732,6 +783,7 @@ def read_sfr(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     return Collection(data, header=header, vertical_datum=vertical_datum)
 
@@ -814,7 +866,7 @@ def read_cpt(
     https://deltares-research.github.io/geost/api_reference/generated/geost.bro_api_read.html
 
     """
-    header, data, vertical_datum = xml.read(
+    header, data = xml.read(
         files,
         xml.read_cpt,
         company=company,
@@ -827,6 +879,7 @@ def read_cpt(
         geometry=gpd.points_from_xy(header.x, header.y),
         crs=crs,
     )
+    vertical_datum = io_helpers._vertical_datum_from_header(header)
 
     data = data.fillna({"depth": data["penetrationlength"]})
     data = data.sort_values(["nr", "depth"])
@@ -882,105 +935,6 @@ def read_uullg_tables(
         data = data.merge(header[["nr"] + add_header_cols], on="nr", how="left")
 
     return Collection(data, header=header, vertical_datum=vertical_datum)
-
-
-def read_collection_geopackage(
-    filepath: str | Path,
-    has_inclined: bool = False,
-    crs: str | int | CRS = 28992,
-    vertical_datum: str | int | CRS = 5709,
-):
-    """
-    Read a GeoST stored Geopackage file of `geost.base.Collection` objects. The Geopackage
-    contains the Collection's "header" and "data" attributes as layers which are read into
-    the specified Collection.
-
-    Parameters
-    ----------
-    filepath : str | Path
-        GeoST stored Geopackage file of a `geost.base.Collection` object.
-    has_inclined : bool, optional
-        If True, the borehole data table contains inclined data. The default is False.
-    crs : str | int | CRS, optional
-        EPSG of the data's horizontal reference. Takes anything that can be interpreted
-        by pyproj.crs.CRS.from_user_input(). The default is 28992.
-    vertical_datum : str | int | CRS, optional
-        EPSG of the data's vertical datum. Takes anything that can be interpreted by
-        pyproj.crs.CRS.from_user_input(). However, it must be a vertical datum. FYI:
-        "NAP" is EPSG 5709 and The Belgian reference system (Ostend height) is ESPG
-        5710. The default is 5709.
-
-    Returns
-    -------
-    `geost.base.Collection`
-
-    Examples
-    --------
-    Any GeoST `Collection` object can be stored as a geopackage file:
-
-    >>> original_collection = geost.data.boreholes_usp()
-    >>> original_collection
-    Collection:
-    # header = 67
-    >>> original_collection.to_geopackage("./collection.gpkg")
-
-    Reading the stored collection using `geost.read_collection_geopackage` returns the
-    stored collection:
-
-    >>> collection = geost.read_collection_geopackage("./collection.gpkg")
-    >>> collection
-    Collection:
-    # header = 67
-
-    """
-    header = gpd.read_file(filepath, layer="header")
-    header.set_crs(crs, inplace=True, allow_override=True)
-    data = gpd.read_file(filepath, layer="data")
-
-    return Collection(
-        data,
-        header=header,
-        has_inclined=has_inclined,
-        vertical_datum=vertical_datum,
-    )
-
-
-def read_pickle(filepath: str | Path, **kwargs) -> Any:
-    """
-    Read pickled GeoST object (or any object) from file.
-
-    Parameters
-    ----------
-    filepath : str | Path
-        Path to pickle file to open.
-    **kwargs
-        pd.read_pickle kwargs. See relevant Pandas documentation.
-
-    Returns
-    -------
-    Any
-        Returns the Python object that was stored in the pickle.
-
-    Examples
-    --------
-    Any GeoST :class:`geost.base.Collection` object can be stored as a pickle file:
-
-    >>> original_collection = geost.data.boreholes_usp()
-    >>> original_collection
-    Collection:
-    # header = 67
-    >>> original_collection.to_pickle("./collection.pkl")
-
-    Reading the stored pickle using `geost.read_pickle` returns the stored collection:
-
-    >>> collection = geost.read_pickle("./collection.pkl")
-    >>> collection
-    Collection:
-    # header = 67
-
-    """
-    pkl = pd.read_pickle(filepath, **kwargs)
-    return pkl
 
 
 def bro_api_read(

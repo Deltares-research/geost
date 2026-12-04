@@ -55,7 +55,6 @@ Coordinate Reference System
    :toctree: generated/
 
    GeostFrame.to_crs
-   GeostFrame.to_vertical_datum
    GeostFrame.transform_coordinates
 
 Generic
@@ -82,10 +81,10 @@ Export
 .. autosummary::
    :toctree: generated/
 
+   GeostFrame.to_geopackage_3d
    GeostFrame.to_kingdom
    GeostFrame.to_pyvista_cylinders
    GeostFrame.to_pyvista_grid
-   GeostFrame.to_qgis3d
 
 Selection
 -----------------------------
