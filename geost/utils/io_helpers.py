@@ -149,11 +149,8 @@ def _geost_attrs_from_csv(file: str | Path) -> dict[str, Any]:
         first_line = f.readline().rstrip("\n")
 
     if first_line.startswith("#GEOSTATTRS#"):
-        attrs = json.loads(first_line[12:])
-    else:
-        return None
-
-    return attrs
+        return json.loads(first_line[12:])
+    return None
 
 
 def _to_geopackage(

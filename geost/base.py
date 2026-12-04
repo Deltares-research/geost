@@ -283,7 +283,8 @@ class Collection(AbstractBase):
     @property
     def metadata(self):
         """
-        Metadata attached to the collection.
+        Metadata attached to the collection. Metadata is a dictionary and can be
+        freely modified by the user to store additional information.
         """
         return self._metadata
 
@@ -313,7 +314,15 @@ class Collection(AbstractBase):
     @property
     def attrs(self):
         """
-        Return a dictionary of attributes related to the collection.
+        Return a dictionary of all attributes related to the collection. This property is
+        used for storing GeoST specific attributes in export formats that support additional
+        attributes (parquet, csv, geopackage). Attributes are:
+
+        - "header_columns": List of column names in the header table.
+        - "data_columns": List of column names in the data table.
+        - "crs": Coordinate reference system of the collection.
+        - "vertical_datum": Vertical datum of the collection.
+        - "metadata": Metadata dictionary attached to the collection.
         """
         self._attrs = {
             "geost": {
@@ -429,7 +438,12 @@ class Collection(AbstractBase):
 
     @metadata.setter
     def metadata(self, metadata: dict[str, Any] | None):
-        self._metadata = metadata or {}
+        if metadata is None:
+            self._metadata = {}
+        elif isinstance(metadata, dict):
+            self._metadata = metadata
+        else:
+            raise TypeError("metadata must be a dictionary or None")
 
     def _check_alignment(self) -> tuple[list[str], list[str], list[str]]:
         """
@@ -821,15 +835,16 @@ class Collection(AbstractBase):
             self.header = self.header.set_crs(
                 crs, inplace=True, allow_override=allow_override
             )
-        else:
-            return self.__class__(
-                self.data,
-                header=self.header.set_crs(
-                    crs, inplace=False, allow_override=allow_override
-                ),
-                vertical_datum=self.vertical_datum,
-                metadata=self.metadata,
-            )
+            return None
+
+        return self.__class__(
+            self.data,
+            header=self.header.set_crs(
+                crs, inplace=False, allow_override=allow_override
+            ),
+            vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
+        )
 
     @_requires_geometry
     def to_crs(
@@ -898,13 +913,14 @@ class Collection(AbstractBase):
         )
         if inplace:
             self.header = self.header.gst.to_crs(crs)
-        else:
-            return self.__class__(
-                self.data,
-                header=self.header.gst.to_crs(crs),
-                vertical_datum=self.vertical_datum,
-                metadata=self.metadata,
-            )
+            return None
+
+        return self.__class__(
+            self.data,
+            header=self.header.gst.to_crs(crs),
+            vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
+        )
 
     @_requires_surface
     def set_vertical_datum(
