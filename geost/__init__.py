@@ -8,13 +8,14 @@ from geost.io.read import (
     read_bhrgt,
     read_bhrgt_samples,
     read_bhrp,
-    read_borehole_table,
     read_collection_geopackage,
     read_cpt,
-    read_cpt_table,
+    read_csv,
+    read_excel,
     read_gef_cpts,
+    read_geopackage,
     read_nlog_cores,
-    read_pickle,
+    read_parquet,
     read_sfr,
     read_table,
     read_uullg_tables,
@@ -32,4 +33,4 @@ from geost.models import model_array, model_dataset
 from geost.utils.collection import concat
 from geost.utils.columns import add_positional_columns
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"

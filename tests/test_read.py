@@ -57,11 +57,45 @@ def llg_data_table_duplicate_column(tmp_path):
     return outfile
 
 
-@pytest.fixture
-def collection_pickle(borehole_collection, tmp_path):
-    outfile = tmp_path / r"collection.pkl"
-    borehole_collection.to_pickle(outfile)
-    return outfile
+@pytest.mark.unittest
+def test_read_csv(testdatadir):
+    collection = geost.read_csv(testdatadir / r"test_borehole_table.csv")
+    assert isinstance(collection, Collection)
+    assert collection.crs == 28992
+    assert collection.vertical_datum == 5709
+
+
+@pytest.mark.unittest
+def test_read_parquet(testdatadir):
+    # without geometry
+    collection = geost.read_parquet(testdatadir / r"test_borehole_table.parquet")
+    assert isinstance(collection, Collection)
+    assert len(collection) == 5
+    assert collection.crs == 28992
+    assert collection.vertical_datum == 5709
+
+    # with bbox but without geometry metadata, should trigger ValueError
+    with pytest.raises(ValueError):
+        collection = geost.read_parquet(
+            testdatadir / r"test_borehole_table.parquet", bbox=(2, 2, 3, 4)
+        )
+
+    # with geometry
+    collection = geost.read_parquet(
+        testdatadir / r"test_borehole_table_with_geometry.parquet", bbox=(2, 2, 3, 4)
+    )
+    assert isinstance(collection, Collection)
+    assert len(collection) == 1
+    assert collection.crs == 28992
+    assert collection.vertical_datum == 5709
+
+
+@pytest.mark.unittest
+def test_read_excel(testdatadir):
+    collection = geost.read_excel(testdatadir / r"test_borehole_table.xlsx")
+    assert isinstance(collection, Collection)
+    assert collection.crs is None
+    assert collection.vertical_datum is None
 
 
 @pytest.mark.unittest
@@ -80,52 +114,27 @@ def test_nlog_reader_from_parquet(testdatadir):
     )
     assert isinstance(nlog, Collection)
     assert nlog.header[desired_df.columns].equals(desired_df)
-    assert nlog.has_inclined
     assert nlog.crs == 28992
     assert nlog.vertical_datum == 5709
     assert nlog.data.shape == (62, 29)
 
 
 @pytest.mark.parametrize(
-    "filename",
+    ("filename", "expected_crs", "expected_vertical_datum"),
     [
-        "test_borehole_table.parquet",
-        "test_borehole_table.csv",
-        "test_inclined_borehole_table.parquet",
+        ("test_borehole_table.parquet", 28992, 5709),
+        ("test_borehole_table_with_geometry.parquet", 28992, 5709),
+        ("test_borehole_table.csv", 28992, 5709),
+        ("test_inclined_borehole_table.parquet", 28992, 5709),
+        ("test_cpts.parquet", 28992, 5709),
     ],
 )
-def test_read_borehole_table(filename, testdatadir):
+def test_read_table(filename, expected_crs, expected_vertical_datum, testdatadir):
     filepath = testdatadir / filename
-    if filename == "test_inclined_borehole_table.parquet":
-        cores = geost.read_borehole_table(filepath, has_inclined=True)
-        assert cores.has_inclined
-    else:
-        cores = geost.read_borehole_table(filepath)
-        assert not cores.has_inclined
+    cores = geost.read_table(filepath)
     assert isinstance(cores, Collection)
-
-    cores = geost.read_borehole_table(filepath, as_collection=False)
-    assert isinstance(cores, pd.DataFrame)
-
-
-@pytest.mark.parametrize(
-    "filename",
-    [
-        "test_borehole_table.parquet",
-        "test_borehole_table.csv",
-        "test_inclined_borehole_table.parquet",
-        "test_cpts.parquet",
-    ],
-)
-def test_read_table(filename, testdatadir):
-    filepath = testdatadir / filename
-    if filename == "test_inclined_borehole_table.parquet":
-        cores = geost.read_table(filepath, has_inclined=True)
-        assert cores.has_inclined
-    else:
-        cores = geost.read_table(filepath)
-        assert not cores.has_inclined
-    assert isinstance(cores, Collection)
+    assert cores.crs == expected_crs
+    assert cores.vertical_datum == expected_vertical_datum
 
     cores = geost.read_table(filepath, as_collection=False)
     assert isinstance(cores, pd.DataFrame)
@@ -137,7 +146,6 @@ def test_read_boris_xml(testdatadir):
         testdatadir / r"xml/test_boris_xml.xml",
         crs=28992,
         include_in_header=["nr", "x", "y", "surface", "end"],
-        has_inclined=False,
     )
     assert isinstance(collection, Collection)
     assert isinstance(collection.header, gpd.GeoDataFrame)
@@ -149,7 +157,6 @@ def test_read_boris_xml(testdatadir):
     assert collection.data.shape == (236, 51)
     assert collection.crs == 28992
     assert collection.vertical_datum is None
-    assert not collection.has_inclined
 
     df = geost.read_xml_boris(
         testdatadir / r"xml/test_boris_xml.xml", as_collection=False
@@ -203,35 +210,20 @@ def test_read_gef_cpts(testdatadir):
     assert isinstance(cpts_df, pd.DataFrame)
 
 
-@pytest.mark.unittest
-def test_read_cpt_table(testdatadir, monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda _: "mv")
-    cpts = geost.read_cpt_table(testdatadir / r"test_cpts.parquet")
-    assert isinstance(cpts, Collection)
-    assert cpts.crs is None
-    assert cpts.vertical_datum is None
-
-    cpts = geost.read_cpt_table(testdatadir / r"test_cpts.parquet", as_collection=False)
-    assert isinstance(cpts, pd.DataFrame)
-
-
-@pytest.mark.unittest
-def test_read_pickle(collection_pickle):
-    collection = geost.read_pickle(collection_pickle)
-    assert isinstance(collection, Collection)
-
-
 @pytest.mark.parametrize("collection", ["borehole_collection", "cpt_collection"])
 def test_read_collection_geopackage(collection, tmp_path, request):
     outfile = tmp_path / r"collection.gpkg"
     collection = request.getfixturevalue(collection)
+    collection.metadata = {
+        "test_key": "test_value",
+        "another_key": "another_value",
+    }
     collection.to_geopackage(outfile)
-    read_collection = geost.read_collection_geopackage(outfile, Collection)
+    read_collection = geost.read_geopackage(outfile)
     assert isinstance(read_collection, Collection)
     assert isinstance(read_collection.header, gpd.GeoDataFrame)
     assert isinstance(read_collection.data, pd.DataFrame)
-    assert read_collection.header.equals(collection.header)
-    assert read_collection.data.equals(collection.data)
+    assert read_collection == collection
 
 
 @pytest.mark.parametrize(

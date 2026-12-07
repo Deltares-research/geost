@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Literal
@@ -8,11 +9,11 @@ import geopandas as gpd
 import pandas as pd
 from pyproj import CRS
 
+import geost
 from geost import config, data, utils
 from geost._warnings import AlignmentWarning
 from geost.abstract_classes import AbstractBase
 from geost.exceptions import MissingSurveyIDError
-from geost.utils.projections import vertical_reference_transformer
 from geost.validation.method_checks import (
     _requires_depth,
     _requires_geometry,
@@ -52,15 +53,13 @@ class Collection(AbstractBase):
         given, the header will automatically be set from the data by dropping duplicates in
         the column identifying the survey (e.g. "nr") and keeping the first row for each
         survey. A dict is converted to a GeoDataFrame. The default is None.
-    has_inclined : bool, optional
-        Boolean indicating whether there are inclined objects within the collection. This
-        is used to determine whether the collection contains objects with bottom coordinates
-        (e.g. "x_bot", "y_bot") in the data table. The default is False.
     vertical_reference : str | int | CRS, optional
         Vertical datum represented by an instance of pyproj.crs.CRS or anything that can be
         interpreted by pyproj.crs.CRS.from_user_input(). This is used to keep track of the
         vertical reference of the surface levels in the collection, which is important for
         any method that involves vertical reference transformations. The default is 5709.
+    metadata : dict[str, Any], optional
+        Metadata associated with the collection. The default is an empty dictionary.
     """
 
     def __init__(
@@ -68,8 +67,8 @@ class Collection(AbstractBase):
         data: pd.DataFrame | dict[str, Any] = None,
         *,
         header: gpd.GeoDataFrame | dict[str, Any] = None,
-        has_inclined: bool = False,
         vertical_datum: str | int | CRS = None,
+        metadata: dict[str, Any] = None,
     ):
         if isinstance(data, dict):
             data = pd.DataFrame(data)
@@ -98,11 +97,11 @@ class Collection(AbstractBase):
         self._nr = survey_id_col
         self.header = header
         self.data = data
+        self.metadata = metadata or {}
 
         self._vertical_datum = (
             CRS.from_user_input(vertical_datum) if vertical_datum else None
         )
-        self._has_inclined = has_inclined
 
     @staticmethod
     def _check_positional_columns_alignment(
@@ -145,6 +144,40 @@ class Collection(AbstractBase):
             header = header.rename(columns=to_rename)
 
         return header, data
+
+    def __eq__(self, other):
+        # If other is not a Collection, return False
+        if not isinstance(other, Collection):
+            return False
+
+        # If other has different crs, vertical datum, or metadata, return False
+        if (
+            self.crs != other.crs
+            or self.vertical_datum != other.vertical_datum
+            or self.metadata != other.metadata
+        ):
+            return False
+
+        # If other has different header or data structure, return False
+        if (
+            self.header.shape[1] != other.header.shape[1]
+            or self.data.shape[1] != other.data.shape[1]
+        ):
+            return False
+
+        # If other has different header or data columns, return False
+        if not self.header.columns.isin(other.header.columns).all():
+            return False
+        if not self.data.columns.isin(other.data.columns).all():
+            return False
+
+        # If other has different header or data content, return False
+        if not self.header.loc[:, other.header.columns].equals(other.header):
+            return False
+        if not self.data.loc[:, other.data.columns].equals(other.data):
+            return False
+
+        return True
 
     def __repr__(self):
         positional_columns = self._format_positional_columns()
@@ -248,6 +281,14 @@ class Collection(AbstractBase):
         return self._data
 
     @property
+    def metadata(self):
+        """
+        Metadata attached to the collection. Metadata is a dictionary and can be
+        freely modified by the user to store additional information.
+        """
+        return self._metadata
+
+    @property
     def positional_columns(self) -> dict:
         """
         Return a dictionary which columns are used in the header and data tables.
@@ -271,6 +312,32 @@ class Collection(AbstractBase):
         return len(self)
 
     @property
+    def attrs(self):
+        """
+        Return a dictionary of all attributes related to the collection. This property is
+        used for storing GeoST specific attributes in export formats that support additional
+        attributes (parquet, csv, geopackage). Attributes are:
+
+        - "header_columns": List of column names in the header table.
+        - "data_columns": List of column names in the data table.
+        - "crs": Coordinate reference system of the collection.
+        - "vertical_datum": Vertical datum of the collection.
+        - "metadata": Metadata dictionary attached to the collection.
+        """
+        self._attrs = {
+            "geost": {
+                "header_columns": list(self.header.columns),
+                "data_columns": list(self.data.columns),
+                "crs": self.crs.to_string() if self.crs is not None else None,
+                "vertical_datum": self.vertical_datum.to_string()
+                if self.vertical_datum is not None
+                else None,
+                "metadata": self.metadata,
+            }
+        }
+        return self._attrs
+
+    @property
     def empty(self):
         return self.header.empty and self.data.empty
 
@@ -287,13 +354,6 @@ class Collection(AbstractBase):
         Vertical datum represented by an instance of pyproj.crs.CRS.
         """
         return self._vertical_datum
-
-    @property
-    def has_inclined(self):
-        """
-        Boolean indicating whether there are inclined objects within the collection
-        """
-        return self._has_inclined
 
     @property
     def header_has_geometry(self):
@@ -376,6 +436,15 @@ class Collection(AbstractBase):
                 else:
                     self._warn_misaligned_tables(only_in_header, only_in_data)
 
+    @metadata.setter
+    def metadata(self, metadata: dict[str, Any] | None):
+        if metadata is None:
+            self._metadata = {}
+        elif isinstance(metadata, dict):
+            self._metadata = metadata
+        else:
+            raise TypeError("metadata must be a dictionary or None")
+
     def _check_alignment(self) -> tuple[list[str], list[str], list[str]]:
         """
         Two-way check to warn of any misalignment between the header and data
@@ -436,6 +505,11 @@ class Collection(AbstractBase):
             Survey IDs which will be removed from the header.
 
         """
+        only_in_header = (
+            only_in_header
+            if len(only_in_header) <= 6
+            else only_in_header[:3] + ["..."] + only_in_header[-3:]
+        )
         warnings.warn(
             "Header table contains entries not present in the data. "
             f"Removing entries {only_in_header} from the header.",
@@ -532,6 +606,23 @@ class Collection(AbstractBase):
         self._synchronize_tables(how, in_both, only_in_header, only_in_data)
         # TODO: Maybe not only make this operation inplace
 
+    def copy(self) -> Collection:
+        """
+        Create a copy of the current Collection instance.
+
+        Returns
+        -------
+        :class:`~geost.base.Collection`
+            A new Collection instance with copied header, data, and metadata.
+
+        """
+        return self.__class__(
+            header=self.header.copy(),
+            data=self.data.copy(),
+            vertical_datum=self.vertical_datum,
+            metadata=self.metadata.copy(),
+        )
+
     def add_columns(
         self, columns: dict = None, to: str = "data", inplace: bool = False, **kwargs
     ) -> Collection | None:
@@ -600,8 +691,8 @@ class Collection(AbstractBase):
                 return self.__class__(
                     new_data,
                     header=self.header.copy(),
-                    has_inclined=self.has_inclined,
                     vertical_datum=self.vertical_datum,
+                    metadata=self.metadata,
                 )
         else:
             new_header = self.header.assign(**merged_columns)
@@ -612,8 +703,8 @@ class Collection(AbstractBase):
                 return self.__class__(
                     self.data.copy(),
                     header=new_header,
-                    has_inclined=self.has_inclined,
                     vertical_datum=self.vertical_datum,
+                    metadata=self.metadata,
                 )
 
     def add_header_column_to_data(self, column_name: str) -> None:  # No change
@@ -635,6 +726,34 @@ class Collection(AbstractBase):
 
         """
         self._data = self._data.merge(self.header[[self._nr, column_name]], on=self._nr)
+
+    def rename_positional_columns(self, mapping: dict, inplace: bool = True) -> None:
+        """
+        Rename a positional column in both the data and header tables.
+
+        Parameters
+        ----------
+        mapping : dict
+            Dictionary mapping old positional column names to new names.
+
+        Returns
+        -------
+        None
+            Updates the data and header tables in place by renaming the specified positional column.
+
+        """
+        new_data = self._data.rename(columns=mapping)
+        new_header = self._header.rename(columns=mapping)
+        if inplace:
+            self._data = new_data
+            self._header = new_header
+        else:
+            return self.__class__(
+                new_data,
+                header=new_header,
+                vertical_datum=self.vertical_datum,
+                metadata=self.metadata,
+            )
 
     def get(self, selection_values: str | Iterable, column: str = None) -> Collection:
         """
@@ -682,12 +801,14 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
-    def set_crs(self, crs: str | int | CRS, allow_override: bool = False) -> None:
+    def set_crs(
+        self, crs: str | int | CRS, allow_override: bool = False, inplace: bool = True
+    ) -> None:
         """
         Set the coordinate reference system (CRS) for the collection's header geometry
         column.
@@ -697,15 +818,32 @@ class Collection(AbstractBase):
         crs : str | int | CRS
             EPSG of the CRS to set. Takes anything that can be interpreted by
             `pyproj.crs.CRS.from_user_input()`.
+        allow_override : bool, optional
+            If True, allows overriding an existing CRS. The default is False.
+        inplace : bool, optional
+            If True, updates the collection in place. If False, returns a new collection
+            with the updated CRS. The default is True.
 
         Returns
         -------
         None
-            Updates the CRS of the header geometry column in place.
+            Updates the CRS of the header geometry column in place if ``inplace`` is True.
+            Otherwise, returns a new collection with the updated CRS.
 
         """
-        self.header = self.header.set_crs(
-            crs, inplace=True, allow_override=allow_override
+        if inplace:
+            self.header = self.header.set_crs(
+                crs, inplace=True, allow_override=allow_override
+            )
+            return None
+
+        return self.__class__(
+            self.data,
+            header=self.header.set_crs(
+                crs, inplace=False, allow_override=allow_override
+            ),
+            vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
@@ -714,6 +852,7 @@ class Collection(AbstractBase):
         crs: str | int | CRS,
         xbot: str | None = None,
         ybot: str | None = None,
+        inplace: bool = True,
     ) -> None:
         """
         Change the horizontal reference (i.e. coordinate reference system, crs) of the
@@ -728,11 +867,15 @@ class Collection(AbstractBase):
             In case data is inclined, specify labels for columns holding the coordinates
             of the bottom of each layer. These coordinates will be then transformed as well.
             The default is None, which means that these coordinates are not transformed.
+        inplace : bool, optional
+            If True, updates the collection in place. If False, returns a new collection
+            with the transformed coordinates. The default is True.
 
         Returns
         -------
         None
-            Updates the header and data of the collection in place.
+            Updates the header and data of the collection in place if ``inplace`` is True.
+            Otherwise, returns a new collection with the transformed coordinates.
 
         Examples
         --------
@@ -753,6 +896,11 @@ class Collection(AbstractBase):
 
         >>> collection.to_crs(32631, xbot="x_bot", ybot="y_bot")
 
+        You can use inplace=False in case you want to use this method in chained
+        assignments:
+
+        >>> new_collection = collection.to_crs(32631, inplace=False)
+
         """
         if self.crs is None:
             raise ValueError(
@@ -763,102 +911,194 @@ class Collection(AbstractBase):
         self.data = self.data.gst.transform_coordinates(
             self.crs, crs, xbot=xbot, ybot=ybot
         )
-        self.header = self.header.gst.to_crs(crs)
+        if inplace:
+            self.header = self.header.gst.to_crs(crs)
+            return None
+
+        return self.__class__(
+            self.data,
+            header=self.header.gst.to_crs(crs),
+            vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
+        )
 
     @_requires_surface
-    def set_vertical_datum(self, vertical_datum: str | int | CRS) -> None:
+    def set_vertical_datum(
+        self, vertical_datum: str | int | CRS, inplace: bool = True
+    ) -> None | Collection:
         """
-        Set the vertical datum of the collection's surface levels without performing a
-        transformation of the surface levels. This can be used if you know that the
-        surface levels are already in the target vertical datum, but just want to update
-        the vertical datum information of the collection.
+        Set the vertical datum of the collection's surface levels. This can be used if
+        the current vertical datum is None and you want to set the vertical datum
+        information of the collection. In case the header has a column for vertical datum,
+        it will be used to determine the current vertical datum of each survey and perform
+        transformations if required using :meth:`to_vertical_datum`.
 
         Parameters
         ----------
         vertical_datum : str | int | CRS
             Vertical datum represented by an instance of pyproj.crs.CRS or anything that can be
             interpreted by pyproj.crs.CRS.from_user_input().
+        inplace : bool, default True
+            If True, updates the collection in place. Otherwise, returns a new collection with the updated vertical datum.
 
         Returns
-        None
+        -------
+        None or Collection
+            Returns None if inplace is True, otherwise returns a new collection with the updated vertical datum.
 
         """
-        self._vertical_datum = (
-            CRS.from_user_input(vertical_datum) if vertical_datum else None
-        )
+        vertical_datum = CRS.from_user_input(vertical_datum) if vertical_datum else None
+
+        # If the collection does not have a vertical datum column in the header,
+        # set the vertical datum directly on the collection or return a new collection.
+        if "vertical_datum" not in self.header.columns:
+            if inplace:
+                self._vertical_datum = vertical_datum
+                return None
+            return self.__class__(
+                header=self.header,
+                data=self.data,
+                vertical_datum=vertical_datum,
+                metadata=self.metadata,
+            )
+
+        # Helper function to convert a datum to a CRS instance.
+        def _as_crs(datum):
+            if pd.isna(datum):
+                return None
+            return CRS.from_user_input(datum) if datum else None
+
+        # If however there is a "vertical_datum" column, then we need to handle each
+        # unique vertical datum seperately and if neccesary convert from the survey's
+        # vertical datum to the desired vertical datum that the user wants to set.
+        survey_vdatums = set(self.header["vertical_datum"])
+        if len(survey_vdatums) > 1:
+            collections = []
+            for survey_vdatum in survey_vdatums:
+                col = self.get(survey_vdatum, "vertical_datum")
+                col._vertical_datum = _as_crs(survey_vdatum)
+                if col._vertical_datum != vertical_datum and not pd.isna(survey_vdatum):
+                    col.to_vertical_datum(vertical_datum)
+                col._vertical_datum = _as_crs(vertical_datum)
+                collections.append(col)
+            uniform_collection = geost.concat(collections)
+        else:
+            uniform_collection = self.copy()
+            uniform_collection._vertical_datum = vertical_datum
+
+        uniform_collection.header["vertical_datum"] = vertical_datum
+
+        if inplace:
+            self._header = uniform_collection.header
+            self._data = uniform_collection.data
+            self._vertical_datum = uniform_collection._vertical_datum
+            self._metadata = uniform_collection.metadata
+            return None
+
+        return uniform_collection
 
     @_requires_geometry
     @_requires_surface
     @_requires_xy
-    def to_vertical_datum(self, vertical_datum: str | int | CRS):  # pragma: no cover
+    def to_vertical_datum(self, vertical_datum: str | int | CRS, inplace: bool = True):
         """
         Change the vertical reference of the collection object's surface levels
 
         Parameters
         ----------
-        to_epsg : str | int | CRS
-            EPSG of the target vertical datum. Takes anything that can be interpreted by
-            pyproj.crs.CRS.from_user_input(). However, it must be a vertical datum.
+        vertical_datum : str | int | CRS
+            Vertical datum represented by an instance of pyproj.crs.CRS or anything that can be
+            interpreted by pyproj.crs.CRS.from_user_input(). However, it must be a vertical datum.
 
-            Some often-used vertical datums are:
+            Supported vertical datums are:
             - NAP : 5709
-            - MSL NL depth : 9288
-            - LAT NL depth : 9287
-            - Ostend height : 5710
+            - MSL : 5714
+            - LAT : 5861
+            - TAW : 5710
 
             See epsg.io for more.
+
+        inplace : bool, default True
+            If True, the transformation is applied in-place to the current collection.
+            If False, a new collection with the updated vertical datum is returned.
+
 
         Examples
         --------
         To change the current vertical reference from Ostend height to NAP:
 
-        >>> collection.to_vertical_datum(5710, 5709)
+        >>> collection.to_vertical_datum(5709)
 
         This would be the same as:
 
-        >>> collection.to_vertical_datum("epsg:5710", "epsg:5709")
+        >>> collection.to_vertical_datum("epsg:5709")
 
         As the Pyproj constructors are very flexible, you can even use the CRS's full
         official name instead of an EPSG number. E.g. for changing to NAP and the
         Belgian Ostend height vertical datums respectively, you can use:
 
-        >>> collection.to_vertical_datum("Ostend height", "NAP")
+        >>> collection.to_vertical_datum("NAP")
+
+        You can use inplace=False in case you want to use this method in chained
+        assignments:
+
+        >>> new_collection = collection.to_vertical_datum("NAP", inplace=False)
 
         """
-        raise NotImplementedError(
-            "Custom transformation between vertical datums will be implemented in a "
-            "future version of GeoST. For now, you can use the set_vertical_datum method"
-            " to set the vertical datum without transforming the surface levels directly, "
-            "and then perform the transformation manually"
-        )
-
-        if self.vertical_datum is None:
+        if not self.vertical_datum:
             raise ValueError(
                 "Cannot transform vertical datum because this collection has no vertical "
                 "datum set. Use the method 'set_vertical_datum' to set the vertical datum "
                 "first."
             )
 
-        data = self.data.copy()
-        columns = self.data.gst.positional_columns
+        level_columns = [
+            column
+            for column in (
+                self.positional_columns.get("surface"),
+                self.positional_columns.get("end"),
+            )
+            if column is not None
+        ]
 
-        self.header = self.header.gst.to_vertical_datum(vertical_datum)
-
-        x, y = self.data[columns.get("x")], self.data[columns.get("x")]
-        transformer = vertical_reference_transformer(
-            self.crs, self.vertical_datum, vertical_datum
+        conversion_array = utils.spatial.transform_surface_level(
+            self.header["geometry"],
+            self.crs,
+            self.vertical_datum,
+            vertical_datum,
         )
+        if any(pd.isna(conversion_array)):
+            warnings.warn(
+                "Some surface levels are NaN as they could not be transformed because "
+                "they fall outside the extent of the conversion raster."
+            )
 
-        if surface := columns.get("surface"):
-            _, _, new_surface = transformer.transform(x, y, self.data[surface])
-            data[surface] = new_surface
+        if inplace:
+            header = self.header
+            data = self.data
+            self._vertical_datum = (
+                CRS.from_user_input(vertical_datum) if vertical_datum else None
+            )
+        else:
+            header = self.header.copy()
+            data = self.data.copy()
 
-        if end := columns.get("end"):
-            _, _, new_end = transformer.transform(x, y, self.data[end])
-            data[end] = new_end
+        header[level_columns] += conversion_array.reshape(-1, 1)
+        converted_levels = pd.merge(
+            data.drop(columns=level_columns, errors="ignore"),
+            header[level_columns + [self._nr]],
+            on=self._nr,
+            how="left",
+        )[[*level_columns]]
+        data[level_columns] = converted_levels.to_numpy()
 
-        self.data = data
-        self.set_vertical_datum(vertical_datum)
+        if not inplace:
+            return self.__class__(
+                data,
+                header=header,
+                vertical_datum=vertical_datum,
+                metadata=self.metadata,
+            )
 
     def reset_header(self):
         """
@@ -910,8 +1150,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
@@ -958,8 +1198,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
@@ -1000,8 +1240,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
@@ -1042,8 +1282,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_geometry
@@ -1242,8 +1482,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     def select_by_length(
@@ -1285,8 +1525,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     def select_by_values(
@@ -1357,8 +1597,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_depth
@@ -1461,8 +1701,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     def slice_by_values(
@@ -1527,8 +1767,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     def select_by_condition(self, condition: Any, invert: bool = False):
@@ -1578,8 +1818,8 @@ class Collection(AbstractBase):
         return self.__class__(
             selected_data,
             header=selected_header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_depth
@@ -1651,8 +1891,8 @@ class Collection(AbstractBase):
         return self.__class__(
             new_data,
             header=self.header.copy(),
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_depth
@@ -1791,8 +2031,8 @@ class Collection(AbstractBase):
         return self.__class__(
             new_data,
             header=self.header.copy(),
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_depth
@@ -2038,8 +2278,8 @@ class Collection(AbstractBase):
         return self.__class__(
             discretized,
             header=header,
-            has_inclined=self.has_inclined,
             vertical_datum=self.vertical_datum,
+            metadata=self.metadata,
         )
 
     @_requires_depth
@@ -2111,8 +2351,8 @@ class Collection(AbstractBase):
             return self.__class__(
                 combined_data,
                 header=self.header,
-                has_inclined=self.has_inclined,
                 vertical_datum=self.vertical_datum,
+                metadata=self.metadata,
             )
 
     def to_geoparquet(self, outfile: str | Path, **kwargs):
@@ -2123,7 +2363,7 @@ class Collection(AbstractBase):
 
         Parameters
         ----------
-        file : str | Path
+        outfile : str | Path
             Path to shapefile to be written.
         **kwargs
             gpd.GeoDataFrame.to_parquet kwargs. See relevant Pandas documentation.
@@ -2138,7 +2378,7 @@ class Collection(AbstractBase):
 
         Parameters
         ----------
-        file : str | Path
+        outfile : str | Path
             Path to shapefile to be written.
         **kwargs
             gpd.GeoDataFrame.to_file kwargs. See relevant GeoPandas documentation.
@@ -2146,18 +2386,15 @@ class Collection(AbstractBase):
         """
         self.header.to_file(outfile, **kwargs)
 
-    def to_geopackage(self, outfile: str | Path, metadata: dict[str, str] = None):
+    def to_geopackage(self, outfile: str | Path):
         """
         Write header and data to a geopackage. You can use the resulting file to display
         borehole locations in GIS for instance.
 
         Parameters
         ----------
-        file : str | Path
+        outfile : str | Path
             Path to geopackage to be written.
-        metadata : dict[str, str], default None
-            Optional metadata to be stored in the file. Keys and values must be strings.
-            The default is None.
 
         """
         utils.io_helpers._to_geopackage(
@@ -2167,7 +2404,6 @@ class Collection(AbstractBase):
             layer="header",
             driver="GPKG",
             index=False,
-            metadata=metadata,
         )
         utils.io_helpers._to_geopackage(
             gpd.GeoDataFrame(self.data),
@@ -2176,22 +2412,44 @@ class Collection(AbstractBase):
             layer="data",
             driver="GPKG",
             index=False,
-            metadata=metadata,
+        )
+        utils.io_helpers._to_geopackage(
+            gpd.GeoDataFrame(self.attrs),
+            outfile,
+            "Attributes",
+            layer="attributes",
+            driver="GPKG",
+            index=True,
         )
 
-    def to_parquet(self, outfile: str | Path, data_table: bool = True, **kwargs):
+    def _prepare_data_to_write(self):
         """
-        Export the data or header table to a parquet file. By default the data table is
-        exported.
+        Prepares complete table for exporting parquet and csv files
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame containing the merged data and header information, ready for export.
+        """
+        data_to_write = self.data.copy()
+        columns_to_add = list(set(self.header.columns) - set(self.data.columns))
+        data_to_write = data_to_write.merge(
+            self.header[[self._nr] + columns_to_add], on=self._nr, how="left"
+        )
+        return data_to_write
+
+    def to_parquet(self, outfile: str | Path, **kwargs):
+        """
+        Export a Collection including and all its attributes to a parquet file.
 
         Parameters
         ----------
-        file : str | Path
+        outfile : str | Path
             Path to parquet file to be written.
-        data_table : bool, optional
-            If True, the data table is exported. If False, the header table is exported.
         **kwargs
-            pd.DataFrame.to_parquet kwargs. See relevant Pandas documentation.
+            pd.DataFrame.to_parquet or GeoDataFrame.to_parquet kwargs. See relevant
+            (Geo)Pandas documentation. If a collection contains geometry, it will be
+            exported as a GeoDataFrame.
 
         Examples
         --------
@@ -2202,22 +2460,22 @@ class Collection(AbstractBase):
         >>> collection.to_parquet("example.parquet", data_table=False)
 
         """
-        if data_table:
-            self.data.to_parquet(outfile, **kwargs)
+        data_to_write = self._prepare_data_to_write()
+        data_to_write.attrs = self.attrs
+        if "geometry" in data_to_write.columns:
+            data_to_write = gpd.GeoDataFrame(data_to_write)
+            data_to_write.to_parquet(outfile, write_covering_bbox=True, **kwargs)
         else:
-            self.header.to_parquet(outfile, **kwargs)
+            data_to_write.to_parquet(outfile, engine="pyarrow", **kwargs)
 
-    def to_csv(self, outfile: str | Path, data_table: bool = True, **kwargs):
+    def to_csv(self, outfile: str | Path, **kwargs):
         """
-        Export the data or header table to a csv file. By default the data table is
-        exported.
+        Export a Collection including and all its attributes to a csv file.
 
         Parameters
         ----------
-        file : str | Path
+        outfile : str | Path
             Path to csv file to be written.
-        data_table : bool, optional
-            If True, the data table is exported. If False, the header table is exported.
         **kwargs
             pd.DataFrame.to_csv kwargs. See relevant Pandas documentation.
 
@@ -2230,28 +2488,12 @@ class Collection(AbstractBase):
         >>> collection.to_csv("example.csv", data_table=False)
 
         """
-        if data_table:
-            self.data.to_csv(outfile, **kwargs)
-        else:
-            self.header.to_csv(outfile, **kwargs)
+        data_to_write = self._prepare_data_to_write()
+        data_to_write = data_to_write.drop(columns="geometry", errors="ignore")
 
-    def to_pickle(self, outfile: str | Path, **kwargs):
-        """
-        Export the complete Collection to a pickle file.
-
-        Parameters
-        ----------
-        file : str | Path
-            Path to pickle file to be written.
-        **kwargs
-            pd.to_pickle kwargs. See relevant Pandas documentation.
-
-        Examples
-        --------
-        >>> collection.to_pickle("example.pkl")
-
-        """
-        utils.io_helpers.save_pickle(self, outfile, **kwargs)
+        with open(outfile, "w") as f:
+            f.write(f"#GEOSTATTRS#{json.dumps(self.attrs, separators=(',', ':'))}\n")
+        data_to_write.to_csv(outfile, mode="a", index=False, **kwargs)
 
     def to_pyvista_cylinders(
         self,
@@ -2321,35 +2563,10 @@ class Collection(AbstractBase):
         """
         return self.data.gst.to_pyvista_grid(displayed_variables, radius)
 
-    def to_qgis3d(
-        self,
-        outfile: str | Path,
-        crs: str | CRS = None,
-        **kwargs,
-    ):
-        """
-        Write data to geopackage file that can be directly loaded in the Qgis2threejs
-        plugin. Works only for layered (borehole) data.
-
-        Parameters
-        ----------
-        outfile : str | Path
-            Path to geopackage file to be written.
-        crs : str | CRS, optional
-            Coordinate reference system to use for the geometries in the output file. If
-            None, the horizontal reference of the Collection is used. The default is None.
-
-        **kwargs
-            geopandas.GeodataFrame.to_file kwargs. See relevant Geopandas documentation.
-
-        """
-        crs = CRS(crs) if crs is not None else self.crs
-        self.data.gst.to_qgis3d(outfile, crs=crs, **kwargs)
-
     def to_geopackage_3d(
         self,
         outfile: str | Path,
-        crs: str | CRS = None,
+        crs: str | int | CRS = None,
         x_end: str | None = None,
         y_end: str | None = None,
         **kwargs,
@@ -2363,7 +2580,7 @@ class Collection(AbstractBase):
         ----------
         outfile : str | Path
             Path to geopackage file to be written.
-        crs : str | CRS, optional
+        crs : str | int | CRS, optional
             Coordinate reference system to use for the geometries in the output file. If
             None, the horizontal reference of the Collection is used. The default is None.
         x_end : str | None, optional

@@ -6,9 +6,8 @@ caption: Table of contents
 ---
 
 Data structures <user_guide/data_structures>
-Survey data <user_guide/survey_data>
-Model data <user_guide/model_data>
-Data validation <user_guide/validation>
+Reading & exporting data <user_guide/survey_data>
 Reading XML files <user_guide/read_xml>
+Data validation <user_guide/validation>
 BRO GeoTOP <user_guide/bro_geotop>
 ```

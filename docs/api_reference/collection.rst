@@ -44,11 +44,9 @@ Export
    Collection.to_geopackage_3d
    Collection.to_geoparquet
    Collection.to_kingdom
-   Collection.to_pickle
+   Collection.to_parquet
    Collection.to_pyvista_cylinders
    Collection.to_pyvista_grid
-   Collection.to_parquet
-   Collection.to_qgis3d
    Collection.to_shape
 
 
@@ -59,6 +57,7 @@ Generic
 
    Collection.add_columns
    Collection.add_header_column_to_data
+   Collection.rename_positional_columns
    Collection.reset_header
    Collection.synchronize_tables
 
@@ -106,8 +105,8 @@ Attributes
 
    Collection.crs
    Collection.data
-   Collection.has_inclined
    Collection.header
    Collection.n_points
+   Collection.metadata
    Collection.positional_columns
    Collection.vertical_datum

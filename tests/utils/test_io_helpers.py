@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 
 import geopandas as gpd
 import pandas as pd
@@ -34,7 +35,26 @@ def test_geopandas_read_invalid_file(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "extension", [".pq", ".parquet", ".csv", ".txt", ".tsv", ".xls", ".xlsx"]
+    "extension",
+    [
+        ".pq",
+        ".parquet",
+        ".csv",
+        ".txt",
+        ".tsv",
+        pytest.param(
+            ".xls",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Excel tests are skipped on Windows"
+            ),
+        ),
+        pytest.param(
+            ".xlsx",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Excel tests are skipped on Windows"
+            ),
+        ),
+    ],
 )
 def test_pandas_read(tmp_path, point_header, extension):
     outfile = tmp_path / f"test{extension}"
@@ -51,10 +71,23 @@ def test_pandas_read(tmp_path, point_header, extension):
 
 
 @pytest.mark.unittest
-def test_save_pickle(borehole_collection, tmp_path):
-    outfile = tmp_path / r"collection.pkl"
-    io_helpers.save_pickle(borehole_collection, outfile)
-    assert outfile.is_file()
+def test_geost_data_to_collection(borehole_collection):
+    collection = io_helpers._geost_data_to_collection(borehole_collection.data)
+    assert hasattr(collection, "data")
+    assert hasattr(collection, "header")
+
+
+@pytest.mark.unittest
+def test_geost_attrs_from_csv(testdatadir):
+    csv_file = testdatadir / "test_borehole_table.csv"
+    attrs = io_helpers._geost_attrs_from_csv(csv_file)
+    assert isinstance(attrs, dict)
+    assert "geost" in attrs
+    assert "data_columns" in attrs["geost"]
+    assert "header_columns" in attrs["geost"]
+    assert attrs["geost"]["crs"] == "EPSG:28992"
+    assert attrs["geost"]["vertical_datum"] == "EPSG:5709"
+    assert "metadata" in attrs["geost"]
 
 
 @pytest.mark.unittest

@@ -5,8 +5,9 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import pooch
+import rioxarray
 
-from geost.io.read import read_table
+from geost.io.read import read_parquet
 from geost.io.read_models import read_geotop_netcdf
 
 REGISTRY = pooch.create(
@@ -44,7 +45,7 @@ def boreholes_usp(pandas=False, return_filepath=False):
     if pandas:
         return pd.read_parquet(filename)
     else:
-        return read_table(filename, crs=28992, vertical_datum=5709)
+        return read_parquet(filename)
 
 
 def cpts_usp(pandas=False, return_filepath=False):
@@ -75,7 +76,7 @@ def cpts_usp(pandas=False, return_filepath=False):
     else:
         with warnings.catch_warnings():  # TODO: Fix supposed mixed depths in CPT data
             warnings.simplefilter("ignore")
-            return read_table(filename, crs=28992, vertical_datum=5709)
+            return read_parquet(filename)
 
 
 def geotop_usp(return_filepath=False):
@@ -127,3 +128,16 @@ def dike_section():
     """
     filename = REGISTRY.fetch("dike_section.geoparquet")
     return gpd.read_parquet(filename)
+
+
+def nllat():
+    """
+    Download NLLAT2018 conversion grid for NAP <> ALAT vertical datum transformation
+
+    Returns
+    -------
+    xarray.DataArray
+        An xarray DataArray containing the NLLAT2018 conversion grid.
+    """
+    filename = REGISTRY.fetch("nllat2018.tif")
+    return rioxarray.open_rasterio(filename, masked=True).squeeze()
