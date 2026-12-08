@@ -15,6 +15,7 @@ from numpy.testing import (
 )
 from shapely.geometry import LineString, Point, Polygon
 
+import geost
 from geost import config
 from geost._warnings import AlignmentWarning
 from geost.base import Collection
@@ -156,7 +157,6 @@ class TestCollection:
         assert isinstance(collection.header, gpd.GeoDataFrame)
         assert isinstance(collection.data, pd.DataFrame)
         assert not collection.header_has_geometry
-        assert not collection.has_inclined
         assert collection.vertical_datum is None
         assert collection._nr == "nr"
         assert_array_equal(collection.header.columns, ["nr", "surface", "end"])
@@ -178,7 +178,6 @@ class TestCollection:
         assert isinstance(collection.header, gpd.GeoDataFrame)
         assert isinstance(collection.data, pd.DataFrame)
         assert collection.header_has_geometry
-        assert not collection.has_inclined
         assert collection.vertical_datum is None
         assert collection._nr == "nr"
         assert_array_equal(
@@ -210,11 +209,13 @@ class TestCollection:
             "surface": [0.2, 0.3],
             "geometry": [Point(1, 2), Point(3, 4)],
         }
+        metadata = {"source": "test"}
 
-        collection = Collection(data, header=header)
+        collection = Collection(data, header=header, metadata=metadata)
 
         assert isinstance(collection.data, pd.DataFrame)
         assert isinstance(collection.header, gpd.GeoDataFrame)
+        assert collection.metadata == metadata
         assert collection.header_has_geometry
 
     @pytest.mark.unittest
@@ -299,6 +300,13 @@ class TestCollection:
             match="Header was provided but data is None. A header cannot exist without a corresponding data table",
         ):
             Collection(header=header)
+
+    @pytest.mark.unittest
+    def test_init_only_metadata(self):
+        metadata = {"source": "test"}
+        collection = Collection(metadata=metadata)
+        assert collection.metadata == metadata
+        assert collection.empty
 
     @pytest.mark.unittest
     def test_repr(self, borehole_collection):
@@ -544,6 +552,23 @@ class TestCollection:
             )
 
     @pytest.mark.unittest
+    def test_rename_positional_columns(self, borehole_collection):
+        borehole_collection.rename_positional_columns(
+            {"x": "Longitude", "y": "Latitude"}
+        )
+        positional_columns = borehole_collection.positional_columns
+        assert "Longitude" in positional_columns.values()
+        assert "Latitude" in positional_columns.values()
+
+    @pytest.mark.unittest
+    def test_copy(self, borehole_collection):
+        copy_collection = borehole_collection.copy()
+        # Checks that memory addresses are different
+        assert copy_collection is not borehole_collection
+        # But our own __eq__ method should consider them equal
+        assert copy_collection == borehole_collection
+
+    @pytest.mark.unittest
     def test_get(self, borehole_collection):
         selection = borehole_collection.get("A")
         assert selection.header.iloc[0, 0] == "A"
@@ -552,6 +577,13 @@ class TestCollection:
         selection = borehole_collection.get(["A", "B"])
         assert list(selection.header["nr"].unique()) == ["A", "B"]
         assert_array_equal(selection.data["nr"].unique(), ["A", "B"])
+
+    @pytest.mark.unittest
+    @pytest.mark.parametrize("missing", [None, np.nan])
+    def test_get_missing_values(self, borehole_collection, missing):
+        borehole_collection.header["group"] = ["x", "x", None, "y", None]
+        selection = borehole_collection.get(missing, column="group")
+        assert list(selection.header["nr"]) == ["C", "E"]
 
     @pytest.mark.unittest
     def test_rename(self, borehole_collection):
@@ -622,49 +654,65 @@ class TestCollection:
             borehole_collection.data["test_data"], np.repeat([0, 1, 2, 3, 4], 5)
         )
 
+    # TODO: elaborate testing of vertical datum transformations, including edge cases and error handling
     @pytest.mark.unittest
-    def test_set_vertical_datum(self, borehole_collection):
+    def test_set_vertical_datum(
+        self, borehole_collection, borehole_collection_mixed_vdat
+    ):
+        # Uniform vertical datum setting
         borehole_collection.set_vertical_datum(None)
         assert borehole_collection.vertical_datum is None
         borehole_collection.set_vertical_datum(5709)
         assert borehole_collection.vertical_datum == 5709
 
-    @pytest.mark.skip("This test is for a method that is not yet implemented.")
-    def test_to_vertical_datum(self, borehole_collection):
-        with pytest.raises(
-            ValueError,
-            match="'from_epsg' value does not match the current vertical reference",
-        ):
-            borehole_collection.to_vertical_datum(1215, 5710)
+        # Mixed vertical datum setting
+        borehole_collection_mixed_vdat.set_vertical_datum(5709)
+        assert borehole_collection_mixed_vdat.vertical_datum == 5709
+        # Cant assert with ordered array because a set is used in the function
+        assert -2.23 in borehole_collection_mixed_vdat.header["surface"].values
+        borehole_collection_mixed_vdat.set_vertical_datum(None)
+        assert borehole_collection_mixed_vdat.vertical_datum is None
 
+    @pytest.mark.unittest
+    def test_set_vertical_datum_not_inplace(self, borehole_collection):
+        borehole_collection.header["vertical_datum"] = "EPSG:5709"
+        original = borehole_collection.vertical_datum
+        new = borehole_collection.set_vertical_datum(None, inplace=False)
+        assert new.vertical_datum is None
+        assert borehole_collection.vertical_datum == original
+        assert (borehole_collection.header["vertical_datum"] == "EPSG:5709").all()
+
+    @pytest.mark.unittest
+    def test_to_vertical_datum(self, borehole_collection):
         original_header = borehole_collection.header.copy()
         original_data = borehole_collection.data.copy()
 
-        borehole_collection.to_vertical_datum(5709, 5710)
+        borehole_collection.to_vertical_datum(5710)
         assert np.isclose(
-            borehole_collection.header["surface"] - original_header["surface"], 2.28234
+            borehole_collection.header["surface"] - original_header["surface"], 2.33
         ).all()
         assert np.isclose(
-            borehole_collection.data["surface"] - original_data["surface"], 2.28234
+            borehole_collection.data["surface"] - original_data["surface"], 2.33
         ).all()
         assert borehole_collection.vertical_datum == 5710
 
-        with pytest.raises(
-            KeyError,
-            match="Cannot perform vertical reference transformation without x and y coordinate columns in the data table",
-        ):
-            borehole_collection.data = borehole_collection.data.drop(columns=["x", "y"])
-            borehole_collection.to_vertical_datum(5710, 5709)
-
     @pytest.mark.unittest
     def test_set_crs(self, borehole_collection):
+        # Test inplace setting of CRS
         borehole_collection.set_crs(None, allow_override=True)
         assert borehole_collection.crs is None
         borehole_collection.set_crs(28992)
         assert borehole_collection.crs == 28992
 
+        # Test not inplace setting of CRS
+        original = borehole_collection.crs
+        new = borehole_collection.set_crs(4326, allow_override=True, inplace=False)
+        assert new.crs == 4326
+        assert borehole_collection.crs == original
+
     @pytest.mark.unittest
     def test_to_crs(self, borehole_collection):
+        # Test inplace transformation of CRS
         assert borehole_collection.crs == 28992
         borehole_collection.to_crs(4326)
         assert borehole_collection.crs == 4326
@@ -673,8 +721,15 @@ class TestCollection:
         assert borehole_collection.header["y"].between(47.97, 47.98).all()
         assert borehole_collection.data["y"].between(47.97, 47.98).all()
 
+        # Test not inplace transformation of CRS
+        original = borehole_collection.crs
+        new = borehole_collection.to_crs(28992, inplace=False)
+        assert new.crs == 28992
+        assert borehole_collection.crs == original
+
     @pytest.mark.unittest
     def test_to_crs_not_set(self, borehole_collection):
+        # Test transformation of CRS when CRS is not set
         borehole_collection.set_crs(None, allow_override=True)
         with pytest.raises(
             ValueError,
@@ -989,13 +1044,6 @@ class TestCollection:
         assert selected.data.shape == (3, 8)
 
     @pytest.mark.unittest
-    def test_to_qgis3d(self, borehole_collection, tmp_path):
-        outfile = tmp_path / r"temp.gpkg"
-        borehole_collection.to_qgis3d(outfile)
-        assert outfile.is_file()
-        outfile.unlink()
-
-    @pytest.mark.unittest
     def test_to_geoparquet(self, borehole_collection, tmp_path):
         outfile = tmp_path / r"test_export.geoparquet"
         borehole_collection.to_geoparquet(outfile)
@@ -1011,29 +1059,39 @@ class TestCollection:
     def test_to_geopackage(self, borehole_collection, tmp_path):
         outfile = tmp_path / r"test_export.gpkg"
         borehole_collection.to_geopackage(outfile)
+
+        # Check that the exported geopackage contains the expected layers and geometry types
         assert outfile.is_file()
         layers = gpd.list_layers(outfile)
-        assert_array_equal(layers["name"], ["header", "data"])
+        assert_array_equal(layers["name"], ["header", "data", "attributes"])
         assert_equal(layers["geometry_type"][0], "Point")
-        assert_array_equal(layers["geometry_type"].isna(), [False, True])
+        assert_array_equal(layers["geometry_type"].isna(), [False, True, True])
 
     @pytest.mark.unittest
     def test_to_parquet(self, borehole_collection, tmp_path):
-        outfile = tmp_path / r"test_export.gpkg"
+        outfile = tmp_path / r"test_export.parquet"
+
+        # Add extra column to header and some metadata
+        borehole_collection.header["extra"] = "test"
+        borehole_collection.metadata = {"test_key": "test_value"}
+
+        # Export to parquet and reload to check persistence of extra column
         borehole_collection.to_parquet(outfile)
-        assert outfile.is_file()
+        reloaded = geost.read_table(outfile)
+        assert reloaded == borehole_collection
 
     @pytest.mark.unittest
     def test_to_csv(self, borehole_collection, tmp_path):
-        outfile = tmp_path / r"test_export.gpkg"
-        borehole_collection.to_csv(outfile)
-        assert outfile.is_file()
+        outfile = tmp_path / r"test_export.csv"
 
-    @pytest.mark.unittest
-    def test_to_pickle(self, borehole_collection, tmp_path):
-        outfile = tmp_path / r"test_export.pkl"
-        borehole_collection.to_pickle(outfile)
-        assert outfile.is_file()
+        # Add extra column to header and some metadata
+        borehole_collection.header["extra"] = "test"
+        borehole_collection.metadata = {"test_key": "test_value"}
+
+        # Export to csv and reload to check persistence of extra column
+        borehole_collection.to_csv(outfile)
+        reloaded = geost.read_table(outfile)
+        assert reloaded == borehole_collection
 
     @pytest.mark.unittest
     def test_to_pyvista_cylinders(self, borehole_collection):

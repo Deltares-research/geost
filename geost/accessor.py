@@ -312,36 +312,6 @@ class GeostFrame(AbstractBase):
 
         return transformed
 
-    @_requires_surface
-    def to_vertical_datum(
-        self, vertical_datum: str | int | CRS
-    ) -> None:  # pragma: no cover
-        """
-        Change the vertical datum of the object's surface levels. Requires that the
-        object has a geometry column, x and y columns, and a surface column.
-
-        Some often-used vertical datums are:
-            - NAP : 5709
-            - MSL NL depth : 9288
-            - LAT NL depth : 9287
-            - Ostend height : 5710
-
-            See epsg.io for more.
-
-        Parameters
-        ----------
-        vertical_datum : str | int | CRS
-            Vertical datum to set for the GeoDataFrame or DataFrame. Takes anything that can
-            be interpreted by `pyproj.crs.CRS.from_user_input()`. However, it must be a vertical datum.
-
-        """
-        raise NotImplementedError(
-            "Custom transformation between vertical datums will be implemented in a "
-            "future version of GeoST. For now, you can use the set_vertical_datum method"
-            " to set the vertical datum without transforming the surface levels directly, "
-            "and then perform the transformation manually"
-        )
-
     @_requires_xy
     def transform_coordinates(
         self,
@@ -489,9 +459,9 @@ class GeostFrame(AbstractBase):
         self,
         crs: str | int | CRS = None,
         vertical_datum: str | int | CRS = None,
-        has_inclined: bool = False,
         coordinate_names: tuple[str, str] = None,
         include_in_header: str | Iterable[str] | None = None,
+        metadata: dict[str, Any] | None = {},
     ):
         """
         Create a :class:`geost.base.Collection` from the current GeoDataFrame or DataFrame.
@@ -503,8 +473,6 @@ class GeostFrame(AbstractBase):
             which means no CRS will be assigned to the resulting GeoDataFrame.
         vertical_datum : str | int | CRS, optional
             Vertical datum for the collection. The default is None.
-        has_inclined : bool, optional
-            Indicates whether the collection has inclined data. The default is False.
         coordinate_names : tuple[str, str], optional
             Tuple specifying the names of the columns to be used as coordinates for the
             geometry column. The default is None, which means that it automatically tries
@@ -514,6 +482,8 @@ class GeostFrame(AbstractBase):
         include_in_header: str | Iterable[str] | None, optional
             Columns to aditionally include in the header. The default is None, which means
             that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
+        metadata : dict[str, Any] | None, optional
+            Metadata to attach to the collection. The default is an empty dictionary.
 
         Returns
         -------
@@ -540,8 +510,8 @@ class GeostFrame(AbstractBase):
         return Collection(
             data,
             header=header,
-            has_inclined=has_inclined,
             vertical_datum=vertical_datum,
+            metadata=metadata,
         )
 
     def standardize_column_names(self) -> pd.DataFrame | gpd.GeoDataFrame:
@@ -1069,10 +1039,18 @@ class GeostFrame(AbstractBase):
             "either a string\n, an iterable, or a slice for numerical values."
         )
 
-    @_select_by_values.register(int | float | str)
+    @staticmethod
+    def _match(series: pd.Series, value: Any) -> pd.Series:
+        if pd.api.types.is_scalar(value) and pd.isna(value):
+            return series.isna()
+        return series == value
+
+    @_select_by_values.register(int | float | str | type(None))
+    @_select_by_values.register(type(pd.NA))
+    @_select_by_values.register(type(pd.NaT))
     def _(self, values, column, *_) -> pd.DataFrame:
         selected = self._obj
-        valid = selected[self._nr][selected[column] == values].unique()
+        valid = selected[self._nr][self._match(selected[column], values)].unique()
         selected = selected[selected[self._nr].isin(valid)]
         return selected
 
@@ -1082,12 +1060,19 @@ class GeostFrame(AbstractBase):
     def _(self, values, column, how, _) -> pd.DataFrame:
         selected = self._obj
         if how == "or":
-            valid = selected[self._nr][selected[column].isin(values)].unique()
+            matches = selected[column].isin(values)
+            if any(
+                pd.api.types.is_scalar(value) and pd.isna(value) for value in values
+            ):
+                matches |= selected[column].isna()
+            valid = selected[self._nr][matches].unique()
             selected = selected[selected[self._nr].isin(valid)]
 
         elif how == "and":
             for value in values:
-                valid = selected[self._nr][selected[column] == value].unique()
+                valid = selected[self._nr][
+                    self._match(selected[column], value)
+                ].unique()
                 selected = selected[selected[self._nr].isin(valid)]
         return selected
 
@@ -2166,17 +2151,17 @@ class GeostFrame(AbstractBase):
 
         Parameters
         ----------
-        relative_to_vertical_reference : bool, optional
-            If True, the depth of all data objects will converted to a depth with respect to
-            a reference plane (e.g. "NAP", "TAW"). If False, the depth will be kept as original
-            in the "top" and "bottom" columns which is in meter below the surface. The default
-            is True.
         crs : str | int | CRS
             EPSG of the target crs. Takes anything that can be interpreted by
             pyproj.crs.CRS.from_user_input().
-        has_inclined : bool, optional
-            If True, the data also contains inclined objects which means the top of layers
-            is not in the same x,y-location as the bottom of layers. The default is False.
+        x_end : str | None
+            Name of the column containing the x-coordinate of the bottom of layers. This
+            applies to surveys that are inclined, where the bottom of the layers is not
+            directly below the top. If None, it will be inferred from the top x-coordinate.
+        y_end : str | None
+            Name of the column containing the y-coordinate of the bottom of layers. This
+            applies to surveys that are inclined, where the bottom of the layers is not
+            directly below the top. If None, it will be inferred from the top y-coordinate.
 
         """
         from shapely import linestrings
@@ -2209,33 +2194,6 @@ class GeostFrame(AbstractBase):
 
         # Only return series of geometries
         return gpd.GeoSeries(geometries, index=self._obj.index, crs=crs)
-
-    @_requires_depth
-    @_requires_xy
-    def to_qgis3d(
-        self,
-        outfile: str | Path,
-        crs: str | int | CRS = None,
-        **kwargs,
-    ):
-        """
-        Write data to geopackage file that can be directly loaded in the Qgis2threejs
-        plugin. Works only for layered (borehole) data.
-
-        Parameters
-        ----------
-        outfile : str | Path
-            Path to geopackage file to be written.
-        crs : str | int | CRS
-            EPSG of the target crs. Takes anything that can be interpreted by
-            pyproj.crs.CRS.from_user_input().
-
-        **kwargs
-            geopandas.GeodataFrame.to_file kwargs. See relevant Geopandas documentation.
-
-        """
-        qgis3d = self.create_linestrings_3d(crs=crs)
-        qgis3d.to_file(outfile, driver="GPKG", **kwargs)
 
     @_requires_depth
     @_requires_xy

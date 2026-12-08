@@ -2,7 +2,7 @@ from enum import IntEnum, StrEnum
 from typing import Iterable, Literal
 
 
-class UnitEnum(IntEnum):
+class UnitEnum(IntEnum):  # pragma: no cover
     """
     Extension of IntEnum to be used for classified values of stratigraphic units and
     lithologies in models to allow easy selections.

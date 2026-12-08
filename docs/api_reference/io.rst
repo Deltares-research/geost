@@ -30,11 +30,11 @@ Data in tabular format (e.g. csv, parquet)
 .. autosummary::
    :toctree: generated/
 
-   read_borehole_table
-   read_cpt_table
+   read_parquet
+   read_csv
+   read_excel
    read_nlog_cores
    read_uullg_tables
-   read_table
    base.Collection.to_csv
    base.Collection.to_parquet
 
@@ -73,7 +73,7 @@ GIS vector files
 .. autosummary::
    :toctree: generated/
 
-   read_collection_geopackage
+   read_geopackage
    base.Collection.to_geopackage
    base.Collection.to_geoparquet
    base.Collection.to_shape
@@ -130,13 +130,3 @@ CPT PDOK geopackage
    read_data
    read_zero_load_measurements
    read_dissipation_test_result
-
-.. currentmodule:: geost
-
-
-Data in binary format (e.g. pickle)
-------------------------------------
-.. autosummary::
-   :toctree: generated/
-
-   read_pickle
