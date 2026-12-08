@@ -172,7 +172,9 @@ def _to_geopackage(
         raise e
 
 
-def _vertical_datum_from_header(header: gpd.GeoDataFrame) -> str | None:
+def _vertical_datum_from_header(
+    header: gpd.GeoDataFrame, col: str = "vertical_datum"
+) -> str | None:
     """
     Extract the vertical datum from the header GeoDataFrame. This assumes that the column
     "vertical_datum" exists in the header and contains the vertical datum information.
@@ -183,14 +185,16 @@ def _vertical_datum_from_header(header: gpd.GeoDataFrame) -> str | None:
     ----------
     header : gpd.GeoDataFrame
         Header GeoDataFrame containing the vertical datum information.
+    col : str, optional
+        Column name for vertical datum. Default is "vertical_datum".
 
     Returns
     -------
     str | None
         Vertical datum if present and unique for all surveys, otherwise None.
     """
-    if "vertical_datum" in header.columns:
-        unique_vertdats = set(header["vertical_datum"])
+    if col in header.columns:
+        unique_vertdats = set(header[col])
         if len(unique_vertdats) == 1:
             return unique_vertdats.pop()
     return None
