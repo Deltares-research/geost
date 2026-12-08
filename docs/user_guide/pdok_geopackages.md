@@ -31,7 +31,7 @@ Afterwards an index on `bro_id` is created to speed up queries (not for SFR). Us
 
 | Option                             | Description                                                                              |
 | ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `--write-foreign-key-index`, `-fk` | Also write indices on all foreign keys (not available for SFR).                          |
+| `--write-foreign-key-index`, `-fk` | Also write indices on all foreign keys. Recommended: speeds up joins and queries, but increases file size (not available for SFR). |
 | `--keep-zip-file`, `-k`            | Keep the downloaded zip after extraction (not available for BHR-G).                      |
 | `--timeout`, `-t`                  | Timeout in seconds for the download request. Default is 60.                              |
 | `--chunk-size`, `-c`               | Size in bytes of the chunks used to stream the download. Default is 1 MiB (32 MiB for CPT). |

@@ -286,11 +286,10 @@ def read_particle_distributions(
     kind: Literal["standard", "detailed"] = "standard",
     bbox: tuple | None = None,
     bbox_crs: str | int | None = None,
-    read_geometry: bool = True,
     drop_all_missing: bool = True,
     sql_filter: str | None = None,
     **kwargs,
-) -> gpd.GeoDataFrame | pd.DataFrame:
+) -> Collection:
     """
     Read the particle size distributions from a BHR-GT geopackage.
 
@@ -349,9 +348,10 @@ def read_particle_distributions(
         **kwargs,
     )
     if result.empty:
-        return result
+        raise ValueError("No distributions found for the given filters.")
 
-    return _util.finalize_result(result, read_geometry, drop_all_missing)
+    result = _util.finalize_result(result, True, drop_all_missing)
+    return result.gst.to_collection()
 
 
 def read_bhrgt_geopackage(

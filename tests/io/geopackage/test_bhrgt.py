@@ -602,9 +602,10 @@ def test_read_interval_data_bbox_and_filter(bhrgt_gpkg):
 
 @pytest.mark.unittest
 def test_read_particle_distributions_standard(bhrgt_gpkg):
-    standard = bhrgt.read_particle_distributions(
-        bhrgt_gpkg, "standard", read_geometry=False
-    )
+    collection = bhrgt.read_particle_distributions(bhrgt_gpkg, "standard")
+    assert isinstance(collection, Collection)
+    assert_array_equal(collection.header["bro_id"], ["BHR1"])
+    standard = collection.data
     assert_array_equal(
         standard.columns,
         [
@@ -634,7 +635,9 @@ def test_read_particle_distributions_standard(bhrgt_gpkg):
 
 @pytest.mark.unittest
 def test_read_particle_distributions_detailed(bhrgt_gpkg):
-    detailed = bhrgt.read_particle_distributions(bhrgt_gpkg, "detailed")
+    collection = bhrgt.read_particle_distributions(bhrgt_gpkg, "detailed")
+    assert isinstance(collection, Collection)
+    detailed = collection.data
     assert_array_equal(
         detailed.columns,
         [
@@ -660,7 +663,6 @@ def test_read_particle_distributions_detailed(bhrgt_gpkg):
             "fraction180to212um",
             "fraction212to250um",
             "fraction250to355um",
-            "geometry",
         ],
     )
     # Fractions below and above 63 um both add up to their basic fraction
@@ -670,8 +672,14 @@ def test_read_particle_distributions_detailed(bhrgt_gpkg):
 
 @pytest.mark.unittest
 def test_read_particle_distributions_bbox(bhrgt_gpkg):
-    outside = bhrgt.read_particle_distributions(bhrgt_gpkg, bbox=(5.5, 52.5, 6.5, 53.5))
-    assert outside.empty
+    with pytest.raises(ValueError, match="No distributions found"):
+        bhrgt.read_particle_distributions(bhrgt_gpkg, bbox=(5.5, 52.5, 6.5, 53.5))
+
+
+@pytest.mark.unittest
+def test_read_particle_distributions_no_match(bhrgt_gpkg):
+    with pytest.raises(ValueError, match="No distributions found"):
+        bhrgt.read_particle_distributions(bhrgt_gpkg, sql_filter="br.bro_id = 'none'")
 
 
 @pytest.mark.unittest
