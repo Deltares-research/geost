@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 import geopandas as gpd
@@ -8,6 +9,10 @@ from geost.utils.io_helpers import create_connection
 
 class Geopackage:
     """
+    .. deprecated:: 0.6.1
+        `Geopackage` is deprecated and will be removed in a future version. Use the readers
+        in `geost.io.pdok_geopackage` instead, e.g. :func:`~geost.read_bhrg_geopackage`.
+
     Read and inspect the contents of a geopackage file. The class is designed to be used
     as a context manager to ensure the connection to the geopackage is closed after use.
 
@@ -36,6 +41,13 @@ class Geopackage:
     """
 
     def __init__(self, file: str | Path):
+        warnings.warn(
+            "The GeoST class Geopackage is deprecated and will be removed in a future "
+            "version. Please use the readers in geost.io.pdok_geopackage instead, e.g. "
+            "geost.read_bhrg_geopackage.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         self.file = file
         self.connection = None
 

@@ -13,13 +13,17 @@ and 5861 (LAT), the latter being based on the NLLAT2018 reduction grid. See [`to
 - Support of transformations between common vertical datums (only for Collections)
 - Support for multiple vertical datums in one collection when reading data from the BRO.
 - Added metadata attribute to collection
+- [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) reads BHR-G PDOK geopackages into a `Collection`. Per-table readers, including groundwater levels and fraction distributions, are available in `geost.io.pdok_geopackage.bhrg`
+- [`geost.read_cpt_geopackage`](./api_reference/generated/geost.read_cpt_geopackage.rst) reads CPT PDOK geopackages into a `Collection`. Per-table readers, including zero load measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
+- [`geost.read_bhrgt_geopackage`](./api_reference/generated/geost.read_bhrgt_geopackage.rst) reads BHR-GT PDOK geopackages into a `Collection`. Per-table readers, including interval data and particle size distributions, are available in `geost.io.pdok_geopackage.bhrgt`
+. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
+- [`geost.read_bhrp_geopackage`](./api_reference/generated/geost.read_bhrp_geopackage.rst) reads BHR-P PDOK geopackages into a `Collection`. Horizons with identical layer boundaries are condensed into one layer (a warning is raised when this happens). Per-table readers, including `read_layers` (uncollapsed layer components), sample analysis data and particle size distributions, are available in `geost.io.pdok_geopackage.bhrp`
 
 
 **Removed**
 - `geost.read_borehole_collection`, `geost.read_cpt_collection` are now deprecated
 - `geost.read_table` raises FutrureDeprecationWarning, use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) instead.
-
-
+- `geost.io.Geopackage` and `geost.bro.BroCptGeopackage` are deprecated and will be removed in a future version. Use the readers in `geost.io.pdok_geopackage` instead, e.g. [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) (see the [User guide](./user_guide/pdok_geopackages.md))
 
 ## v0.6.0
 

@@ -301,6 +301,8 @@ class GeostFrame(AbstractBase):
                 "geometry column. Use :meth:`transform_coordinates` to change coordinates "
                 "of a regular DataFrame."
             )
+        if self._obj.crs == crs:
+            return self._obj
 
         transformed = self._obj.to_crs(crs)
 
@@ -382,7 +384,8 @@ class GeostFrame(AbstractBase):
             geometry column. The default is None, which means that it automatically tries
             to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
             :py:mod:`~geost.validation.column_names` ). If not found, no geometry column
-            will be created.
+            will be created. Note that coordinate_names are ignored when an active geometry
+            column is present.
         crs : str | int | CRS, optional
             Coordinate reference system for the geometry column. The default is None,
             which means no CRS will be assigned to the resulting GeoDataFrame.
@@ -421,12 +424,21 @@ class GeostFrame(AbstractBase):
         import shapely
 
         header_columns = [self._nr, self._x, self._y, self._surface, self._end]
+        if self.has_geometry:
+            header_columns.append(self._obj.active_geometry_name)
+
         if include_columns is not None:
             header_columns += list(self._to_iterable(include_columns))
 
         header = self._obj.filter(header_columns).drop_duplicates(
             subset=self._nr, ignore_index=True
         )
+        if header.gst.has_geometry:
+            if crs is not None and header.crs is None:
+                header = header.set_crs(crs)
+            elif header.crs is not None and crs is not None and crs != header.crs:
+                header = header.gst.to_crs(crs)
+            return header
 
         if coordinate_names is not None:
             x_col, y_col = coordinate_names
@@ -465,7 +477,8 @@ class GeostFrame(AbstractBase):
             Tuple specifying the names of the columns to be used as coordinates for the
             geometry column. The default is None, which means that it automatically tries
             to find the names of the x and y columns (see :py:mod:`~geost.validation.column_names` ). If not found, no geometry column
-            will be created.
+            will be created. Note that if a geometry column exists, these names are ignored
+            and the geometry column is used.
         include_in_header: str | Iterable[str] | None, optional
             Columns to aditionally include in the header. The default is None, which means
             that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
@@ -480,13 +493,22 @@ class GeostFrame(AbstractBase):
         """
         from geost.base import Collection  # Avoid circular import
 
-        header = self.to_header(
-            crs=crs,
-            coordinate_names=coordinate_names,
-            include_columns=include_in_header,
-        )
+        if self.has_geometry and self._obj.crs is not None and crs is not None:
+            data = self.to_crs(crs)
+            header = data.gst.to_header()
+        else:
+            header = self.to_header(
+                crs=crs,
+                coordinate_names=coordinate_names,
+                include_columns=include_in_header,
+            )
+            data = self._obj
+
+        if (geometry_column := header.active_geometry_name) is not None:
+            data = data.drop(columns=geometry_column, errors="ignore")
+
         return Collection(
-            self._obj,
+            data,
             header=header,
             vertical_datum=vertical_datum,
             metadata=metadata,

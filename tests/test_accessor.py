@@ -310,6 +310,49 @@ class TestGeostFrame:
         ):
             borehole_data.gst.to_header(coordinate_names=["missing_x", "missing_y"])
 
+    @pytest.fixture
+    def geometry_column(self, borehole_data):
+        return gpd.points_from_xy(borehole_data["x"], borehole_data["y"])
+
+    @pytest.mark.unittest
+    def test_to_header_with_geometry(self, borehole_data, geometry_column):
+        result = gpd.GeoDataFrame(
+            borehole_data["nr"], geometry=geometry_column
+        ).gst.to_header(
+            coordinate_names=["missing_x", "missing_y"]
+        )  # Coordinate names should be ignored because the method returns early
+        assert isinstance(result, gpd.GeoDataFrame)
+        assert_array_equal(result.columns, ["nr", "geometry"])
+        assert_array_equal(result["nr"], ["A", "B", "C", "D", "E"])
+        assert result.gst.has_geometry
+        assert result.crs is None
+
+    @pytest.mark.unittest
+    def test_to_header_with_geometry_check_crs_is_kept(
+        self, borehole_data, geometry_column
+    ):
+        result = gpd.GeoDataFrame(
+            borehole_data, geometry=geometry_column, crs=28992
+        ).gst.to_header()
+        assert result.crs == 28992
+
+    @pytest.mark.unittest
+    def test_to_header_with_geometry_check_crs_is_set(
+        self, borehole_data, geometry_column
+    ):
+        result = gpd.GeoDataFrame(
+            borehole_data, geometry=geometry_column
+        ).gst.to_header(crs=28992)
+        assert result.crs == 28992
+
+        result = gpd.GeoDataFrame(
+            borehole_data, geometry=geometry_column, crs=4326
+        ).gst.to_header(crs=28992)
+        assert result.crs == 28992
+        # WGS to RD changes the x and y coordinates to all negative values
+        assert (result["x"] < 0).all()
+        assert (result["y"] < 0).all()
+
     @pytest.mark.unittest
     def test_to_collection(self, borehole_data):
         with warnings.catch_warnings():
@@ -338,6 +381,44 @@ class TestGeostFrame:
         assert not collection.header_has_geometry
         assert collection.crs is None
         assert collection.vertical_datum is None
+
+    @pytest.mark.unittest
+    def test_to_collection_with_geometry_with_crs(self, borehole_data, geometry_column):
+        # Check if other name ("geom") for geometry works correctly
+        gdf = gpd.GeoDataFrame(
+            borehole_data.assign(geom=geometry_column), geometry="geom", crs=4326
+        )
+
+        col = gdf.gst.to_collection(crs=28992)
+        assert isinstance(col, Collection)
+        assert_array_equal(
+            col.header.columns, ["nr", "x", "y", "surface", "end", "geom"]
+        )
+        assert "geom" not in col.data.columns  # Should be dropped, only kept in header
+        assert col.crs == 28992
+        # WGS to RD changes the x and y coordinates to all negative values
+        assert (col.header[["x", "y"]].values < 0).all()
+        assert (col.data[["x", "y"]].values < 0).all()
+
+    @pytest.mark.unittest
+    def test_to_collection_with_geometry_no_crs(self, borehole_data, geometry_column):
+        # Check if other name ("geom") for geometry works correctly
+        gdf = gpd.GeoDataFrame(
+            borehole_data.assign(geom=geometry_column), geometry="geom"
+        )
+
+        col = gdf.gst.to_collection(crs=28992)
+        assert isinstance(col, Collection)
+        assert_array_equal(
+            col.header.columns, ["nr", "x", "y", "surface", "end", "geom"]
+        )
+        assert "geom" not in col.data.columns  # Should be dropped, only kept in header
+        assert col.crs == 28992
+        # Now has a CRS and nothing happens to coordinates
+        assert_array_equal(col.data[["x", "y"]], borehole_data[["x", "y"]])
+        assert_array_equal(
+            col.header[["x", "y"]], borehole_data[["x", "y"]].drop_duplicates()
+        )
 
     @pytest.mark.unittest
     def test_standardize_column_names(self):
@@ -442,6 +523,12 @@ class TestGeostFrame:
             match="Method 'to_crs' requires a GeoDataFrame with a valid geometry column.",
         ):
             point_header.drop(columns="geometry").gst.to_crs(4326)
+
+    @pytest.mark.unittest
+    def test_to_crs_same_crs(self, point_header):
+        result = point_header.gst.to_crs(28992)
+        assert point_header.crs == result.crs == 28992
+        assert point_header.equals(result)
 
     @pytest.mark.unittest
     def test_transform_coordinates(self, nlog_borehole_collection):
