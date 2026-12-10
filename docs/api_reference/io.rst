@@ -30,6 +30,7 @@ Data from specific file formats
 .. autosummary::
    :toctree: generated/
 
+   read_las_files
    read_bhrgt
    read_bhrgt_samples
    read_bhrg
@@ -38,7 +39,6 @@ Data from specific file formats
    read_gef_cpts
    read_sfr
    read_xml_boris
-
 
 Model data (NetCDF / OPeNDAP)
 -----------------------------

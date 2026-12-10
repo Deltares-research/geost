@@ -34,7 +34,12 @@ def read_las_files(
     file_pattern: str = "*.las",
     errors: Literal["raise", "warn", "ignore"] = "raise",
 ) -> Collection:
-    """Read one or more LAS files into a GeoST Collection.
+    """
+    Read one or more LAS well log files into a GeoST Collection.
+
+    LAS curve mnemonics and selected header items are standardized to GeoST names.
+    Header values and units are stored in the Collection header, while curve data are
+    stored in the data table.
 
     Parameters
     ----------
@@ -50,6 +55,29 @@ def read_las_files(
     -------
     Collection
         A Collection containing the data and headers from the LAS files.
+
+    Examples
+    --------
+    Read one LAS well log:
+
+    >>> import geost
+    >>> well_log = geost.read_las_files("path/to/well_log.las")
+
+    Read all LAS files in a folder:
+
+    >>> well_logs = geost.read_las_files("path/to/well_logs")
+
+    Read an iterable of LAS files:
+
+    >>> well_logs = geost.read_las_files(
+    ...     ["path/to/well_log_1.las", "path/to/well_log_2.las"]
+    ... )
+
+    When folder contents use a different extension pattern, specify it explicitly:
+
+    >>> well_logs = geost.read_las_files(
+    ...     "path/to/well_logs", file_pattern="*.LAS"
+    ... )
     """
     import lasio
 

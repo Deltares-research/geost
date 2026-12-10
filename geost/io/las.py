@@ -11,26 +11,35 @@ import geost
 WELL_LOG_STANDARD_NAMES = {
     "Curves": {
         "depth": ["DEPTH", "DEPT"],
-        "gamma": ["GAMMA", "GAM(NAT)", "GR"],
-        "caliper": [
-            "CALIPER",
-            "CALI",
-        ],
-        "resistivity": ["RESISTIVITY", "RT"],
+        "gamma": ["GAMMA", "GAM(NAT)", "GAM(RAW)", "GR"],
+        "caliper": ["CALIPER", "CALI", "CAL"],
+        "sp": ["SP", "SPONTANEOUS_POTENTIAL"],
+        "spr": ["SPR", "RES", "SPONTANEOUS_POTENTIAL_RESISTIVITY"],
+        "sn40": ["SN40", "RES(16N)", "SONO"],
+        "ln160": ["LN160", "RES(64N)", "LONO"],
     },
     "Well": {
         "nr": ["WELL", "WELL:1", "WELL:2", "SITE_WELL_NAME", "HOLE_NAME"],
         "x": ["X", "XCOORD", "EASTING", "LOCX"],
         "y": ["Y", "YCOORD", "NORTHING", "LOCY"],
-        "surface": ["EGL", "Z", "EDF", "GROUND_LEVEL"],
+        "surface": ["EGL", "Z", "EDF", "GROUND_LEVEL", "LOCZ"],
         "strt": ["STRT", "START"],
         "stop": ["STOP"],
         "step": ["STEP"],
+        "date": ["DATE", "LOG_DATE"],
     },
     "Parameter": {
         "x": ["X", "XCOORD", "EASTING", "LOCX"],
         "y": ["Y", "YCOORD", "NORTHING", "LOCY"],
+        "z": ["Z", "LOCZ", "ELEVATION", "DEPTH"],
         "casb": ["CASB", "CASING_BOREHOLE"],
+        "bitdiam": ["BITDIAM", "BIT_DIAMETER", "BIT_SIZE"],
+        "bitdiam1": ["BITDIAM1", "BIT_DIAMETER1", "BIT_SIZE1"],
+        "bitdiam2": ["BITDIAM2", "BIT_DIAMETER2", "BIT_SIZE2"],
+        "bitdiam3": ["BITDIAM3", "BIT_DIAMETER3", "BIT_SIZE3"],
+        "bitstop1": ["BITSTOP1", "BIT_STOP1"],
+        "bitstop2": ["BITSTOP2", "BIT_STOP2"],
+        "bitstop3": ["BITSTOP3", "BIT_STOP3"],
     },
 }
 
