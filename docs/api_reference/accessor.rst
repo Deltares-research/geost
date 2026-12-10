@@ -64,6 +64,7 @@ Generic
 
    GeostFrame.to_collection
    GeostFrame.to_header
+   GeostFrame.rename_positional_columns_like
    GeostFrame.standardize_column_names
    GeostFrame.validate
 

@@ -10,6 +10,10 @@ html[data-theme="light"] {
     --pst-color-secondary: rgb(48, 167, 236);
 }
 
+html[data-theme="light"] .highlight .go {
+    font-style: normal;
+}
+
 html[data-theme="dark"] {
     --pst-color-primary: rgb(36, 194, 141);
     --pst-color-secondary: rgb(48, 167, 236);

@@ -68,20 +68,48 @@ class GeostFrame(AbstractBase):
         self._top = check("top")
         self._bottom = check("depth")
 
-    def _rename_positional_columns_like(self, other):
+    def rename_positional_columns_like(self, other: pd.DataFrame) -> pd.DataFrame:
         """
         Rename the positional columns of this DataFrame to match those of another
         DataFrame.
 
+        Parameters
+        ----------
+        other : pd.DataFrame
+            DataFrame to match columns with.
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame with renamed columns.
+
+        Notes
+        -----
+        The DataFrame that is used to rename to columns by must be compatible with the
+        ``.gst`` accessor, i.e. at least have a valid survey ID column (e.g. "nr").
+        The method only renames positional columns that exist in both DataFrames.
+
+        Examples
+        --------
+        >>> import geost
+        ... df = geost.pandas_dataframe({"nr": ["a"], "mv": [-1]})
+        ... other = geost.pandas_dataframe({"bro_id": ["b"], "mv": [0], "end": [3]})
+        ... df.gst.rename_positional_columns_like(other)
+           bro_id  mv
+        0       a  -1
+        >>> other.gst.rename_positional_columns_like(df)
+          nr  mv  end
+        0  b   0    3
+
         """
         obj = self._obj.rename(
             columns={
-                v: cn
-                for v, cn in zip(
+                self_name: other_name
+                for self_name, other_name in zip(
                     self.positional_columns.values(),
                     other.gst.positional_columns.values(),
                 )
-                if v is not None
+                if self_name is not None and other_name is not None
             },
             errors="ignore",
         )

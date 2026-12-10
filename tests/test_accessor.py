@@ -439,6 +439,31 @@ class TestGeostFrame:
             ["nr", "surface", "end", "x", "y", "top", "depth"],
         )
 
+    @pytest.mark.parametrize(
+        "left_columns, right_columns, expected",
+        [
+            (
+                ["nr", "x", "y", "surface", "end"],
+                ["bro_id", "xco", "yco", "mv"],
+                ["nr", "x", "y", "surface"],
+            ),
+            (
+                ["nr", "x", "y", "surface"],
+                ["bro_id", "xco", "yco", "mv", "end"],
+                ["nr", "x", "y", "surface", "end"],
+            ),
+        ],
+    )
+    def test_rename_positional_columns_like(
+        self, left_columns, right_columns, expected
+    ):
+        left = pd.DataFrame(columns=left_columns)
+        right = pd.DataFrame(columns=right_columns)
+
+        right = right.gst.rename_positional_columns_like(left)
+        assert_array_equal(left.columns, left_columns)
+        assert_array_equal(right.columns, expected)
+
     @pytest.mark.unittest
     def test_determine_end_depth(self, borehole_data):
         # Test that the method correctly determines the end depth when "end" column is missing
