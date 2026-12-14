@@ -16,13 +16,12 @@ and 5861 (LAT), the latter being based on the NLLAT2018 reduction grid. See [`to
 - [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) reads BHR-G PDOK geopackages into a `Collection`. Per-table readers, including groundwater levels and fraction distributions, are available in `geost.io.pdok_geopackage.bhrg`
 - [`geost.read_cpt_geopackage`](./api_reference/generated/geost.read_cpt_geopackage.rst) reads CPT PDOK geopackages into a `Collection`. Per-table readers, including zero load measurements and dissipation test results, are available in `geost.io.pdok_geopackage.cpt`. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
 - [`geost.read_bhrgt_geopackage`](./api_reference/generated/geost.read_bhrgt_geopackage.rst) reads BHR-GT PDOK geopackages into a `Collection`. Per-table readers, including interval data and particle size distributions, are available in `geost.io.pdok_geopackage.bhrgt`
-. CPTs can be filtered on measured parameters with `with_parameters` and `parameter_match`
 - [`geost.read_bhrp_geopackage`](./api_reference/generated/geost.read_bhrp_geopackage.rst) reads BHR-P PDOK geopackages into a `Collection`. Horizons with identical layer boundaries are condensed into one layer (a warning is raised when this happens). Per-table readers, including `read_layers` (uncollapsed layer components), sample analysis data and particle size distributions, are available in `geost.io.pdok_geopackage.bhrp`
 
 
 **Removed**
 - `geost.read_borehole_collection`, `geost.read_cpt_collection` are now deprecated
-- `geost.read_table` raises FutrureDeprecationWarning, use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) instead.
+- `geost.read_table` raises a DeprecationWarning, use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) instead.
 - `geost.io.Geopackage` and `geost.bro.BroCptGeopackage` are deprecated and will be removed in a future version. Use the readers in `geost.io.pdok_geopackage` instead, e.g. [`geost.read_bhrg_geopackage`](./api_reference/generated/geost.read_bhrg_geopackage.rst) (see the [User guide](./user_guide/pdok_geopackages.md))
 
 ## v0.6.0
@@ -77,7 +76,7 @@ thickness = model.gst.get_thickness(model["some_variable"] == 2)
 - [`compute_discretized_fractions`](./api_reference/generated/geost.base.Collection.compute_discretized_fractions.rst) method in `Collection` and `.gst` accessor
 - [`find_point_pairs`](./api_reference/generated/geost.base.Collection.find_point_pairs.rst) method in `Collection` and `.gst` accessor
 - [`merge_sorted`](./api_reference/generated/geost.accessor.GeostFrame.merge_sorted.rst) method in `.gst` accessor
-- [`add_columns`](./api_reference/generated/geost.base.Collection.add_column.rst) method in `Collection`
+- [`add_columns`](./api_reference/generated/geost.base.Collection.add_columns.rst) method in `Collection`
 - [`calculate_gradient`](./api_reference/generated/geost.base.Collection.calculate_gradient.rst) method in `Collection` and `.gst` accessor
 - [`calculate_mid_depth`](./api_reference/generated/geost.accessor.GeostFrame.calculate_mid_depth.rst) method in `.gst` accessor
 - [`segmentize_by_gradient`](./api_reference/generated/geost.base.Collection.segmentize_by_gradient.rst) method in `Collection` and `.gst` accessor
@@ -85,7 +84,7 @@ thickness = model.gst.get_thickness(model["some_variable"] == 2)
 - Added option to use grids as upper and lower bounds in [`slice_depth_interval`](./api_reference/generated/geost.base.Collection.slice_depth_interval.rst)
 
 **Removed**
-- `VoxelModel` and `GeoTop` objects, have been replaced by the Xarray extension and dedicated read functions (see the [User guide](./user_guide/model_data.ipynb))
+- `VoxelModel` and `GeoTop` objects, have been replaced by the Xarray extension and dedicated read functions (see the [User guide](./user_guide/data_structures.ipynb#model-data))
 - `StratGeotop` and `Lithology` enums for analyses with BRO GeoTOP, have been replaced by `geotop_strat_units` and `geotop_lithok_units`
 
 ## v0.5.0
@@ -93,7 +92,7 @@ thickness = model.gst.get_thickness(model["some_variable"] == 2)
 Update to accessors, collections, reference systems and data validation resulting in a
 much more unified and flexible approach to subsurface data. Most important changes are:
 
-- `gsthd` and `gstda` accessors were replaced by a single `gst` accessor. [Data structures](./user_guide/data-structures.ipynb) and [Survey data](./user_guide/survey-data.ipynb) sections.
+- `gsthd` and `gstda` accessors were replaced by a single `gst` accessor. [Data structures](./user_guide/data_structures.ipynb) and [Survey data](./user_guide/survey_data.ipynb) sections.
 - `BoreholeCollection` and `CptCollection` replaced by generic `Collection`.
 - Generic `read_table` replaces `read_borehole_table` and `read_cpt_table` functions.
 - `Collection.find_area_labels` replaced by `Collection.spatial_join`.
@@ -104,14 +103,14 @@ much more unified and flexible approach to subsurface data. Most important chang
 
 ## v0.4.2
 
-Replaced core header and data structures (e.g. `PointHeader`, `LayeredData`) in `Collection` instances by accessors on GeoDataFrames (header) and DataFrames (data). Now the header and data attributes of Collections have direct access to all Geopandas and Pandas methods. See the [GeoST accessors](./user_guide/accessors.ipynb) section in the User guide for detailed explanation of the new accessors. Other notable changes are Python 3.14 support and BHRGT grain size sample support in `geost.bro_api_read`
+Replaced core header and data structures (e.g. `PointHeader`, `LayeredData`) in `Collection` instances by accessors on GeoDataFrames (header) and DataFrames (data). Now the header and data attributes of Collections have direct access to all Geopandas and Pandas methods. See the [GeoST accessors](./user_guide/data_structures.ipynb#using-geost-on-dataframes-gst-accessor) section in the User guide for detailed explanation of the new accessors. Other notable changes are Python 3.14 support and BHRGT grain size sample support in `geost.bro_api_read`
 
 **Added**
 - **Added** Python 3.14 support
 - **Added** `geost.bro_api_read` now supports geotechnical borehole grainsize sample data: use "BHR-GT-samples" as object_type argument.
 - **Added** `geost.bro_api_read` now supports selection bounding boxes and geometries in any coordinate reference system.
-- **Added** `.gsthd` for Geopandas GeoDataFrames, see also [GeoST accessors](./user_guide/accessors.ipynb#header-gsthd-accessor).
-- **Added** `.gstda` for Pandas DataFrames, see also [GeoST accessors](./user_guide/accessors.ipynb#data-gstda-accessor).
+- **Added** `.gsthd` for Geopandas GeoDataFrames, see also [GeoST accessors](./user_guide/data_structures.ipynb#using-geost-on-dataframes-gst-accessor).
+- **Added** `.gstda` for Pandas DataFrames, see also [GeoST accessors](./user_guide/data_structures.ipynb#using-geost-on-dataframes-gst-accessor).
 - **Added** `VoxelModel.slice_depth_interval` to slice voxelmodels between specific depth intervals using single values or 1D/2D elevation grids.
 - **Added** `VoxelModel.most_common` to determine the most common unit (i.e. value) and corresponding thickness at every x,y-location.
 - **Added** `VoxelModel.value_counts` to determine the value counts of unique values in a
@@ -138,7 +137,7 @@ better data validation and configuration options.
 - **Added** `geost.bro_api_read` function to retrieve objects through the BRO REST API
 - **Added** `VoxelModel.get_thickness` method
 - **Added** `geost.config` module for global settings. See also the [Validation](./user_guide/validation.ipynb) section in the user guide.
-- **Added** `LayeredData.to_pyvista_grid`, `DiscrteData.to_pyvista_grid` methods
+- **Added** `LayeredData.to_pyvista_grid`, `DiscreteData.to_pyvista_grid` methods
 - **Added** New user guide sections on XML parsing and data validation
 - **Added** Example that showcases using the new `geost.bro_api_read` function
 - **Added** Example that showcases creating thickness maps based on Voxel models

@@ -32,7 +32,7 @@ Selection
 .. autosummary::
    :toctree: generated/
 
-   GeotopUnits.get_antropogenic_units
+   GeotopUnits.get_anthropogenic_units
    GeotopUnits.get_holocene_channel_units
    GeotopUnits.get_holocene_units
    GeotopUnits.select_description_contains

@@ -21,7 +21,7 @@ BRO data from PDOK geopackages
    read_bhrp_geopackage
    read_cpt_geopackage
 
-For more functions per specific geopackage type (CPT,BHR-G, BHR-GT, BHR-P) see the geopackage
+For more functions per specific geopackage type (CPT, BHR-G, BHR-GT, BHR-P) see the geopackage
 section per file type.
 
 
@@ -126,6 +126,7 @@ CPT PDOK geopackage
 .. autosummary::
    :toctree: generated/
 
+   list_available_parameters
    read_header
    read_data
    read_zero_load_measurements

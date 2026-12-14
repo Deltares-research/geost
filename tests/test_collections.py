@@ -687,6 +687,19 @@ class TestCollection:
         original_header = borehole_collection.header.copy()
         original_data = borehole_collection.data.copy()
 
+        # Test not inplace simple transformation of vertical datum
+        borehole_collection_t = borehole_collection.to_vertical_datum(
+            5710, inplace=False
+        )
+        assert np.isclose(
+            borehole_collection_t.header["surface"] - original_header["surface"], 2.33
+        ).all()
+        assert np.isclose(
+            borehole_collection_t.data["surface"] - original_data["surface"], 2.33
+        ).all()
+        assert borehole_collection_t.vertical_datum == 5710
+
+        # Test inplace transformation of simple vertical datum
         borehole_collection.to_vertical_datum(5710)
         assert np.isclose(
             borehole_collection.header["surface"] - original_header["surface"], 2.33

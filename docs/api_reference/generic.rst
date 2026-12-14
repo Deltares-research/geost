@@ -5,7 +5,7 @@ Generic functions
 
 
 Collection
----------
+----------
 .. autosummary::
     :toctree: generated/
 

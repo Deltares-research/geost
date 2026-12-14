@@ -12,8 +12,8 @@ Collection <api_reference/collection>
 GeostFrame <api_reference/accessor>
 ModelDataArray <api_reference/model_dataarray>
 ModelDataset <api_reference/model_dataset>
-GeotopUnits <api_reference/geotop_units.rst>
-RegisUnits <api_reference/regis_units.rst>
+GeotopUnits <api_reference/geotop_units>
+RegisUnits <api_reference/regis_units>
 Analysis <api_reference/analysis>
 BroApi <api_reference/bro>
 Readers <api_reference/readers>

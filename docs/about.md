@@ -58,5 +58,5 @@ GeoST is being developed incrementally based on project needs. This means that e
 we require certain functionality within a project, we identify which part of this
 functionality is eligible for addition to GeoST. This part is then developed to the high
 coding, testing and documentation standards that we require for GeoST. This may take more
-resources at first, but will pay itself of as the developed functionality is reused in
+resources at first, but will pay for itself as the developed functionality is reused in
 other projects.

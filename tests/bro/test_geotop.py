@@ -366,19 +366,19 @@ class TestGeotopMetadata:
             metadata_strat.select_description_contains(non_existing_substring)
 
     @pytest.mark.unittest
-    def test_get_antropogenic_units(self, metadata_strat, metadata_lithok):
+    def test_get_anthropogenic_units(self, metadata_strat, metadata_lithok):
         with pytest.raises(
             ValueError,
             match="Stratigraphic units are not present in the lithologic metadata of GeoTOP.",
         ):
-            metadata_lithok.get_antropogenic_units()
+            metadata_lithok.get_anthropogenic_units()
 
-        antropogenic_units = metadata_strat.get_antropogenic_units()
-        assert isinstance(antropogenic_units, GeotopUnits)
-        assert isinstance(antropogenic_units.df, pd.DataFrame)
-        assert antropogenic_units.unit_type == UnitType.STRAT
-        assert_array_equal(antropogenic_units.voxel_nr, [1000, 1005])
-        assert_array_equal(antropogenic_units.unit, ["NUAAOP", "NUAAES"])
+        anthropogenic_units = metadata_strat.get_anthropogenic_units()
+        assert isinstance(anthropogenic_units, GeotopUnits)
+        assert isinstance(anthropogenic_units.df, pd.DataFrame)
+        assert anthropogenic_units.unit_type == UnitType.STRAT
+        assert_array_equal(anthropogenic_units.voxel_nr, [1000, 1005])
+        assert_array_equal(anthropogenic_units.unit, ["NUAAOP", "NUAAES"])
 
     @pytest.mark.unittest
     def test_get_holocene_channel_units(self, metadata_strat, metadata_lithok):

@@ -428,7 +428,7 @@ class GeotopUnits:
             self, df=self._select_contains(substring, self._desc, case_sensitive)
         )
 
-    def get_antropogenic_units(self) -> GeotopUnits:
+    def get_anthropogenic_units(self) -> GeotopUnits:
         """
         Select metadata for all anthropogenic units.
 
@@ -491,11 +491,11 @@ class GeotopUnits:
                 "Stratigraphic units are not present in the lithologic metadata of GeoTOP."
             )
         undefined = 0
-        antropogenic = [1000, 1005]
+        anthropogenic = [1000, 1005]
         older_units_begin = 3000
 
         holocene_mask = (self.voxel_nr < older_units_begin) & (
-            ~self.voxel_nr.isin(antropogenic) & (self.voxel_nr != undefined)
+            ~self.voxel_nr.isin(anthropogenic) & (self.voxel_nr != undefined)
         )
         holocene = self.df.loc[holocene_mask]
 
