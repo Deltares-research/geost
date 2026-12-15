@@ -32,8 +32,9 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 dependencies = [
     "numpy",
     "scipy",
@@ -131,11 +132,16 @@ python = "3.13.*"
 [tool.pixi.feature.py314.dependencies]
 python = "3.14.*"
 
+[tool.pixi.feature.py315.dependencies]
+python = "3.15.*"
+
+
 [tool.pixi.environments]
-default = { features = ["py314"], solve-group = "py314" }
-py312 = { features = ["py312"], solve-group = "py312" }
-py313 = { features = ["py313"], solve-group = "py313" }
-py314 = { features = ["py314"], solve-group = "py314" }
+default = { features = ["py315"], solve-group = "py315", platforms = ["win-64", "linux-64"] }
+py312 = { features = ["py312"], solve-group = "py312", platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"] }
+py313 = { features = ["py313"], solve-group = "py313", platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"] }
+py314 = { features = ["py314"], solve-group = "py314", platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"] }
+py315 = { features = ["py315"], solve-group = "py315", platforms = ["win-64", "linux-64"] }
 
 [tool.pytest.ini_options]
 testpaths = [
@@ -157,7 +163,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "N", "I001", "NPY201"]

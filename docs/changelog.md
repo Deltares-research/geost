@@ -1,6 +1,9 @@
 # Release notes
 
-## v0.6.1
+## v0.7.0
+PDOK geopackage support; Collection attribute persistency and vertical datum transformations:
+
+Added support of PDOK geopackage downloads through a CLI or in your Python script + readers for BHR-G, BHR-GT, CPT, BHR-P and SFR objects. This allows you to efficiently work with the entire BRO datasets of these surveys, circumventing the limitations of the BRO REST API, which is better suited for smaller data requests.
 
 Collection persistency: collections saved as csv, parquet and geopackage (see: [`to_parquet`](./api_reference/generated/geost.base.Collection.to_parquet.rst), [`to_csv`](./api_reference/generated/geost.base.Collection.to_csv.rst) and [`to_geopackage`](./api_reference/generated/geost.base.Collection.to_geopackage.rst)) now contain all collection attributes, such as coordinate reference system, vertical datum and metadata. Use [`geost.read_parquet`](./api_reference/generated/geost.read_parquet.rst), [`geost.read_csv`](./api_reference/generated/geost.read_csv.rst) and [`geost.read_geopackage`](./api_reference/generated/geost.read_geopackage.rst) to read saved collections.
 

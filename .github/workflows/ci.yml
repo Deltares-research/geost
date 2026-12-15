@@ -10,6 +10,9 @@ on:
     - main
     - dev
 
+permissions:
+  contents: read
+
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
@@ -19,6 +22,7 @@ jobs:
   pre-commit:
     name: Run pre-commit hooks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: true
 
@@ -29,7 +33,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
 
       - name: Install dependencies
         run: |
@@ -41,12 +45,19 @@ jobs:
 
   import_check:
     name: Check imports
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     needs: pre-commit
 
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [3.12, 3.13, 3.14]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.12","3.13", "3.14", "3.15"]
+
+        exclude:
+          - os: macos-latest
+            python-version: '3.15'
 
     steps:
       - name: Check out repo
@@ -76,17 +87,23 @@ jobs:
     name: ${{ matrix.pixi-environment }} - ${{ matrix.os }} - ${{ github.ref }}
     runs-on: ${{ matrix.os }}
     needs: import_check
+    timeout-minutes: 30
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
     strategy:
       fail-fast: false
       matrix:
         os:
           - ubuntu-latest
-          - macOS-latest
+          - macos-latest
           - windows-latest
         pixi-environment:
-          - py313
           - py314
+          - py315
+
+        exclude:
+          - os: macos-latest
+            pixi-environment: py315
+
     steps:
       - name: Check out repo
         uses: actions/checkout@v7
@@ -97,8 +114,10 @@ jobs:
       - name: Run tests in current test environment
         run: pixi run -e ${{ matrix.pixi-environment }} test
 
-  build:
+  coverage:
+    name: Tests and coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: pre-commit
     steps:
       - name: Check out repo
@@ -107,6 +126,7 @@ jobs:
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
           manifest-path: pyproject.toml
+          locked: true
       - name: Run tests
         run: pixi run test
       - name: Publish code coverage

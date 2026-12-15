@@ -7,7 +7,8 @@ on:
     paths:
     - 'docs/**'
 
-permissions: write-all
+permissions:
+  contents: write
 
 concurrency:
   group: "pages"
