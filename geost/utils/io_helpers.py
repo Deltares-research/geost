@@ -158,7 +158,7 @@ def _to_geopackage(
 ):
     """
     Helper to add GeoST specific information if a Pyogrio error is raised when data is
-    exported to Geopackage but contians invalid column names.
+    exported to Geopackage but contains invalid column names.
 
     Raises
     ------
@@ -206,7 +206,7 @@ def create_connection(database: str | Path):
 
     Parameters
     ----------
-    database: string
+    database : str | Path
         Path/url/etc. to the database to create the connection to.
 
     Returns

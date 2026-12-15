@@ -85,7 +85,7 @@ def sample_along_line(
         shapely.geometry.LineString object to use for sampling.
     dist : int, float, optional
         Distance between each sample along the line. Takes equally distant samples
-        from the start of the line untill it reaches the end. The default is None.
+        from the start of the line until it reaches the end. The default is None.
     nsamples : int, optional
         Number of samples to take along the line between the beginning and the end.
         The default is None.

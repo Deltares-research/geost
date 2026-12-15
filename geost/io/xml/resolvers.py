@@ -61,6 +61,11 @@ def parse_coordinates(coords: str) -> tuple[float, float]:
     tuple[float, float]
         The parsed coordinates as a tuple of floats.
 
+    Raises
+    ------
+    ValueError
+        If the string cannot be split into two coordinates.
+
     """
     if " " in coords:
         splitter = r"\s+"
@@ -81,7 +86,7 @@ def parse_coordinates(coords: str) -> tuple[float, float]:
 
 def safe_float(value: Any) -> float | None:
     """
-    Try to cast a value to a float dtype. Returns None if the value cannot be casted.
+    Try to cast a value to a float dtype. Returns None if the value cannot be cast.
 
     Parameters
     ----------
@@ -91,7 +96,7 @@ def safe_float(value: Any) -> float | None:
     Returns
     -------
     float | None
-        Value as a float type or None if the value cannot be casted into a float.
+        Value as a float type or None if the value cannot be cast into a float.
 
     """
     with suppress(TypeError, ValueError):
@@ -120,6 +125,16 @@ def safe_get(el: etree.Element):
     """
     Safely get the text from an `etree.Element` instance. Returns `None` if it would raise
     an `AttributeError`. This occurs for example when `el` is a NoneType.
+
+    Parameters
+    ----------
+    el : etree.Element | None
+        The element to get the text from.
+
+    Returns
+    -------
+    str | None
+        The cleaned text of the element, or None if the element has no text.
 
     """
     with suppress(AttributeError):

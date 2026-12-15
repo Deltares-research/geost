@@ -103,6 +103,11 @@ def combine_sql_filters(*filters: str | None) -> str | None:
     Combine SQL conditions with AND. Empty filters are skipped and a leading "WHERE" is
     removed.
 
+    Parameters
+    ----------
+    *filters : str | None
+        SQL conditions to combine.
+
     Returns
     -------
     str | None
@@ -120,8 +125,27 @@ def combine_sql_filters(*filters: str | None) -> str | None:
     return " AND ".join(conditions) if conditions else None
 
 
-def search_bro_ids(file, bbox, bbox_crs, geometry_layer) -> list[str]:
-    """Return the bro_ids of the objects within the bbox, using the spatial index."""
+def search_bro_ids(file, bbox, bbox_crs, geometry_layer) -> pd.Series:
+    """
+    Find the bro_ids of the objects within a bounding box, using the spatial index.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the geopackage.
+    bbox : tuple
+        Bounding box (minx, miny, maxx, maxy).
+    bbox_crs : str | int | CRS | None
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the geopackage.
+    geometry_layer : str
+        Name of the layer with the geometries to search in.
+
+    Returns
+    -------
+    pd.Series
+        The bro_ids of the objects within the bbox.
+
+    """
     bbox = convert_bbox(bbox, bbox_crs, file, geometry_layer)
     objects = gpd.read_file(file, layer=geometry_layer, bbox=bbox, columns=["bro_id"])
     return objects["bro_id"]
@@ -134,6 +158,21 @@ def bbox_sql_filter(
     Combine the bbox (resolved to bro_ids first, which is much faster than letting GDAL
     filter the joined query result) with an existing SQL filter. ``alias`` is the table
     alias of the "bro_id" column in the queries.
+
+    Parameters
+    ----------
+    file : str | Path
+        Path to the geopackage.
+    bbox : tuple | None
+        Bounding box (minx, miny, maxx, maxy). If None, `sql_filter` is returned as is.
+    bbox_crs : str | int | CRS | None
+        CRS of the bbox. If None, the bbox is assumed to be in the CRS of the geopackage.
+    sql_filter : str | None
+        Existing SQL filter to combine the bbox filter with.
+    geometry_layer : str
+        Name of the layer with the geometries to search in.
+    alias : str
+        Table alias of the "bro_id" column in the queries.
 
     Returns
     -------
@@ -184,6 +223,12 @@ def build_parameter_filter(
     -------
     str
         SQL condition.
+
+    Raises
+    ------
+    ValueError
+        If no parameters are given, if any parameter is not in `valid_parameters`, or if
+        `match` is not "all" or "any".
 
     """
     if isinstance(parameters, str):

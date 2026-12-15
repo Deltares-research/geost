@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -8,28 +9,33 @@ import geost
 
 
 def ags_xyz_to_collection(
-    file,
+    file: str | Path,
     data_columns: list[str] = ["DEP_TOP", "DEP_BOT", "RHO", "RHO_STD"],
     trim_to_doi: bool = True,
     doi_type: Literal["standard", "conservative"] = "standard",
 ) -> geost.Collection:
     """
-    Reads an AGS XYZ file and returns a GeoST Collection.
+    Read an AGS XYZ file and return a GeoST Collection.
 
-    Parameters:
-    -----------
-    file (str or file-like):
-        The path to the AGS XYZ file or a file-like object.
-    data_columns (list of str, optional):
-        List of data columns to include in the collection. Default is ["DEP_TOP", "DEP_BOT", "RHO", "RHO_STD"].
-    trim_to_doi (bool, optional):
-        Whether to trim the data to the depth of investigation (DOI). Default is True.
-    doi_type (str, optional):
-        The type of depth of investigation (DOI) to use when trimming the data.
-        Can be "standard" or "conservative". Default is "standard".
+    Parameters
+    ----------
+    file : str | Path
+        Path to the AGS XYZ file.
+    data_columns : list[str], optional
+        List of data columns to include in the collection. The default is
+        ["DEP_TOP", "DEP_BOT", "RHO", "RHO_STD"].
+    trim_to_doi : bool, optional
+        Whether to trim the data to the depth of investigation (DOI). The default is
+        True.
+    doi_type : {"standard", "conservative"}, optional
+        The type of depth of investigation (DOI) to use when trimming the data. The
+        default is "standard".
 
-    Returns:
-        geost.Collection: A GeoST Collection containing the data from the AGS XYZ file.
+    Returns
+    -------
+    :class:`~geost.base.Collection`
+        A GeoST Collection containing the data from the AGS XYZ file.
+
     """
     # Sniff the header to find the number of header lines and the CRS
     with open(file, "r") as f:

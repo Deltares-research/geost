@@ -4,12 +4,22 @@ import pandas as pd
 
 def weighted_mean(weights: np.ndarray):
     """
-    _summary_
+    Create an aggregation function that computes a weighted mean, ignoring NaN values.
+
+    The returned function is intended for use with pandas groupby aggregation. The
+    weights are looked up by the index of the values passed to it.
 
     Parameters
     ----------
     weights : np.ndarray
-        _description_
+        Weights for all rows of the original DataFrame, indexed by the DataFrame's
+        (integer) index.
+
+    Returns
+    -------
+    Callable[[pd.Series], float]
+        Function that takes a Series of values and returns their weighted mean,
+        excluding NaN values.
 
     """
 

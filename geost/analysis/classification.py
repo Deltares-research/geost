@@ -144,29 +144,36 @@ def nen5104_to_lithoclass(
 
     Parameters
     ----------
-    df: pd.DataFrame
+    df : pd.DataFrame
         DataFrame containing the following required columns.
-    names: bool, optional
+    names : bool, optional
         If True, return the lithoclass names instead of numeric codes.
-    lithology: str, optional
+    lithology : str, optional
         Column name for lithology. By default, "lith", in accordance to DINO database.
-    sand_median_class: str, optional
+    sand_median_class : str, optional
         Column name for sand median class. By default, "zmk", in accordance to DINO database.
-    sand_median: str, optional
+    sand_median : str, optional
         Column name for sand median. By default, "zm", in accordance to DINO database.
-    sand_admixture: str, optional
+    sand_admixture : str, optional
         Column name for sand admixture. By default, "az", in accordance to DINO database.
-    silt_admixture: str, optional
+    silt_admixture : str, optional
         Column name for silt admixture. By default, "asilt", in accordance to DINO database.
-    clay_admixture: str, optional
+    clay_admixture : str, optional
         Column name for clay admixture. By default, "ak", in accordance to DINO database.
-    lutum_pct: str, optional
+    lutum_pct : str, optional
         Column name for lutum percentage. By default, "lutum_pct", in accordance to DINO database.
 
     Returns
     -------
     pd.Series
         Lithology classification.
+
+    Raises
+    ------
+    ValueError
+        If one of the required columns (lithology, sand admixture, silt admixture or clay
+        admixture) is missing in the DataFrame.
+
     """
     col_names = {
         "lithology": lithology,

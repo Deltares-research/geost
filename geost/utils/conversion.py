@@ -97,13 +97,13 @@ def adjust_z_coordinates(df: pd.DataFrame) -> pd.DataFrame:
     """
     Interpret data containing elevation or z-coordinates. GeoST data objects require
     that layer top/bottom or discrete data point z-coordinates to be increasing
-    downward, starting at at 0. This function detects how elevation is currently defined
+    downward, starting at 0. This function detects how elevation is currently defined
     and turns it into the desired format if required.
 
     Parameters
     ----------
-    data : pd.DataFrame
-        Dataframe with layer or discrete data that includes columns referecing layer
+    df : pd.DataFrame
+        Dataframe with layer or discrete data that includes columns referencing layer
         top, bottoms or discrete data z-coordinates.
 
     Returns

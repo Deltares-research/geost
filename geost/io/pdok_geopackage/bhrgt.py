@@ -306,8 +306,6 @@ def read_particle_distributions(
     bbox_crs : str | int | CRS, optional
         CRS of the bbox. If None, the bbox is assumed to be in the CRS of the
         geopackage. The default is None.
-    read_geometry : bool, optional
-        If True, include the geometry column in the result. The default is True.
     drop_all_missing : bool, optional
         If True, drop columns that only contain missing values. The default is True.
     sql_filter : str, optional
@@ -318,15 +316,16 @@ def read_particle_distributions(
 
     Returns
     -------
-    gpd.GeoDataFrame | pd.DataFrame
-        One row per analysed interval with columns "bro_id", "upper_boundary",
-        "lower_boundary", "determination_method", the basic fractions (smaller and larger
-        than 63 um) and one column per fraction class.
+    :class:`~geost.base.Collection`
+        Collection with one row per analysed interval and the columns "bro_id",
+        "upper_boundary", "lower_boundary", "determination_method", the basic fractions
+        (smaller and larger than 63 um) and one column per fraction class.
 
     Raises
     ------
     ValueError
-        If `kind` is not "standard" or "detailed".
+        If `kind` is not "standard" or "detailed", or if no distributions are found for
+        the given filters.
 
     Examples
     --------

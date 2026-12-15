@@ -35,6 +35,25 @@ def prepare_as_continuous(
     """
     Prepare data for PyVista cylinder objects as continuous depth representation (e.g.
     using 'depth' or 'bottom' as depth column). This is typical for CPTs and well logs.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Data of a single survey.
+    depth_column : {"depth", "bottom"}
+        Name of the column with depths below the surface.
+    x : str
+        Name of the column with the x-coordinates.
+    y : str
+        Name of the column with the y-coordinates.
+    vertical_factor : float
+        Factor to multiply the depths with (vertical exaggeration).
+
+    Returns
+    -------
+    np.ndarray
+        Array of shape (n, 3) with the x, y and scaled depth of each data point.
+
     """
     data_xyz = data[[x, y, depth_column]].to_numpy(copy=True)
     data_xyz[:, -1] *= vertical_factor
@@ -52,6 +71,26 @@ def prepare_as_layers(
     Prepare data for PyVista cylinder objects using layer representation (e.g. using
     'top' and 'bottom' as depth columns). This is typical for boreholes with layer
     descriptions and e.g. non-continuous layer intervals of grainsize sample data.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Data of a single survey.
+    depth_column : list[str]
+        Names of the columns with the top and bottom depths, e.g. ["top", "bottom"].
+    x : str
+        Name of the column with the x-coordinates.
+    y : str
+        Name of the column with the y-coordinates.
+    vertical_factor : float
+        Factor to multiply the depths with (vertical exaggeration).
+
+    Returns
+    -------
+    np.ndarray
+        Array of shape (2n, 3) with the x, y and scaled depth of the top and bottom of
+        each layer, ordered as top, bottom, top, bottom, etc.
+
     """
     data_xyz_top = data[[x, y, depth_column[0]]].to_numpy()
     data_xyz_bottom = data[[x, y, depth_column[-1]]].to_numpy()
@@ -368,11 +407,18 @@ def voxelmodel_to_pyvista_structured(
     ----------
     dataset : xarray.Dataset
         The input dataset containing 3D grid data with coordinates 'x', 'y', and 'z'.
-    displayed_variables : list of str
-        List of variable names in the dataset to include as cell data in the voxel model.
     resolution : tuple of float
         The resolution (dy, dx, dz) representing the size of each voxel along the y, x,
         and z axes.
+    displayed_variables : list of str, optional
+        List of variable names in the dataset to include as cell data in the voxel model.
+        The default is None, which includes all data variables.
+    x : str, optional
+        Name of the x dimension and coordinate in the dataset. The default is "x".
+    y : str, optional
+        Name of the y dimension and coordinate in the dataset. The default is "y".
+    z : str, optional
+        Name of the z dimension and coordinate in the dataset. The default is "z".
 
     Returns
     -------
@@ -427,11 +473,18 @@ def voxelmodel_to_pyvista_unstructured(
     ----------
     dataset : xarray.Dataset
         The input dataset containing 3D grid data with coordinates 'x', 'y', and 'z'.
-    displayed_variables : list of str
-        List of variable names in the dataset to include as cell data in the voxel model.
     resolution : tuple of float
         The resolution (dx, dy, dz) representing the size of each voxel along the x, y,
         and z axes.
+    displayed_variables : list of str, optional
+        List of variable names in the dataset to include as cell data in the voxel model.
+        The default is None, which includes all data variables.
+    x : str, optional
+        Name of the x dimension and coordinate in the dataset. The default is "x".
+    y : str, optional
+        Name of the y dimension and coordinate in the dataset. The default is "y".
+    z : str, optional
+        Name of the z dimension and coordinate in the dataset. The default is "z".
 
     Returns
     -------

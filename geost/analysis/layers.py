@@ -272,7 +272,7 @@ def top_of_sand(
         Minimum thickness of the sand layer to find the top of. The default is 1.
 
     Returns
-    ------
+    -------
     pd.DataFrame
         DataFrame containing the borehole IDs and the top of sand depths.
 

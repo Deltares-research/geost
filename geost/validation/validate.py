@@ -96,6 +96,10 @@ class ValidationResult:
         ----------
         df : pd.DataFrame
             The DataFrame to handle validation errors for.
+        nr_col : str, optional
+            Name of the column with the survey identifiers, used to drop all rows of
+            surveys with errors. Required if `geost.config.validation.DROP_INVALID` is
+            True. The default is None.
 
         Returns
         -------
@@ -147,8 +151,8 @@ def coerce_numeric(
     Parameters
     ----------
     obj : pd.DataFrame
-        The DataFrame containing the column to coerce.
-    column : str
+        The DataFrame containing the column(s) to coerce.
+    columns : str | list[str]
         The name(s) of the column(s) to coerce.
     validation_result : ValidationResult
         The ValidationResult object to record any validation errors.
@@ -163,7 +167,6 @@ def coerce_numeric(
 
     Raises
     ------
-
     ValueError
         If the column cannot be coerced to numeric.
 

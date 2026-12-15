@@ -35,7 +35,7 @@ class UnitEnum(IntEnum):  # pragma: no cover
 
         Parameters
         ----------
-        units : int | float | Iterable[int | float]
+        values : int | float | Iterable[int | float]
             Number or array_like object of numbers for units to select.
 
         Returns

@@ -393,6 +393,17 @@ class Collection(AbstractBase):
         self.set_header(header)  # This ensures header will always be a GeoDataFrame
 
     def set_header(self, header: pd.DataFrame | gpd.GeoDataFrame):
+        """
+        Set a new header table, ensure it is a ``GeoDataFrame`` and perform an alignment
+        check with the data table.
+
+        Parameters
+        ----------
+        header : pd.DataFrame | gpd.GeoDataFrame
+            The new header table. A DataFrame is converted to a GeoDataFrame. A warning
+            is raised if the header has no active geometry column.
+
+        """
         if not isinstance(header, gpd.GeoDataFrame):
             header = gpd.GeoDataFrame(header)
 
@@ -418,7 +429,7 @@ class Collection(AbstractBase):
     @data.setter
     def data(self, data: gpd.GeoDataFrame | pd.DataFrame):
         """
-        Sets a new data table and performs an alignment check with the data table.
+        Sets a new data table and performs an alignment check with the header table.
 
         """
         if not data.empty and not config.validation.SKIP:
@@ -451,7 +462,7 @@ class Collection(AbstractBase):
         attributes. Two way, i.e. if header includes more objects than in the data and
         if the data includes more unique objects that listed in the header.
 
-        This check is performed everytime the object is instantiated AND if any change
+        This check is performed every time the object is instantiated AND if any change
         is made to either the header or data attributes (see their respective setters).
 
         """
@@ -594,7 +605,7 @@ class Collection(AbstractBase):
             which can't be kept in the header because these do not occur in data.
             - "data" keeps all the surveys which are in the data table and constructs missing
             surveys in the header from available information in data. Header information
-            which cannot be construcor will be missing (NaN) values.
+            which cannot be constructed will be missing (NaN) values.
 
         Returns
         -------
@@ -735,11 +746,15 @@ class Collection(AbstractBase):
         ----------
         mapping : dict
             Dictionary mapping old positional column names to new names.
+        inplace : bool, optional
+            If True, the data and header tables of this Collection are updated in place.
+            If False, a new Collection is returned. The default is True.
 
         Returns
         -------
-        None
-            Updates the data and header tables in place by renaming the specified positional column.
+        :class:`~geost.base.Collection` | None
+            None if `inplace` is True. Otherwise, a new Collection with the renamed
+            positional columns in the data and header tables.
 
         """
         new_data = self._data.rename(columns=mapping)
@@ -934,6 +949,11 @@ class Collection(AbstractBase):
             Updates the header and data of the collection in place if ``inplace`` is True.
             Otherwise, returns a new collection with the transformed coordinates.
 
+        Raises
+        ------
+        ValueError
+            If the CRS of the collection is not set.
+
         Examples
         --------
         To change the collection's current horizontal reference to WGS 84 UTM zone 31N:
@@ -1026,7 +1046,7 @@ class Collection(AbstractBase):
             return CRS.from_user_input(datum) if datum else None
 
         # If however there is a "vertical_datum" column, then we need to handle each
-        # unique vertical datum seperately and if neccesary convert from the survey's
+        # unique vertical datum separately and if necessary convert from the survey's
         # vertical datum to the desired vertical datum that the user wants to set.
         survey_vdatums = set(self.header["vertical_datum"])
         if len(survey_vdatums) > 1:
@@ -1425,7 +1445,11 @@ class Collection(AbstractBase):
             If True, will drop the specified 'label_id' from the original GeoDataFrame if
             these already exist as a column or columns, before the spatial join. Otherwise,
             suffixes will automatically be added to the joined columns to avoid naming conflicts.
-            The default is False.
+            The default is True.
+        include_in_header : bool, optional
+            If True, the result of the spatial join is included in the header table of
+            this Collection and None is returned. If False, the resulting GeoDataFrame is
+            returned. The default is False.
         **kwargs
             Keyword arguments to be passed to the GeoPandas :meth:`geopandas.GeoDataFrame.sjoin`
             function. See relevant documentation for more information. Note that the "how"
@@ -2232,9 +2256,8 @@ class Collection(AbstractBase):
         include_in_header: bool = False,
     ):
         """
-        Find the depth at which a specified layer occurs last, starting at min_depth
-        and looking downwards until the first layer of min_thickness is found of the
-        specified layer.
+        Find the depth at which a specified layer occurs last, looking downwards until
+        the first layer of min_thickness is found of the specified layer.
 
         Parameters
         ----------
@@ -2245,14 +2268,18 @@ class Collection(AbstractBase):
             function will search for values within the specified range.
         min_thickness : float, optional
             Minimum thickness of the layer to consider. Layers thinner than this value will be
-            ignored. The thickness of a layer is calculated as the difference uppermost top
-            and the lowermost bottom of consecutive elements that meet the value criteria. If
-            None, no minimum thickness is applied which returns the first encountered layer.
+            ignored. The thickness of a layer is calculated as the difference between the
+            uppermost top and the lowermost bottom of consecutive elements that meet the
+            value criteria. The default is 0, which returns the first encountered layer.
+        include_in_header : bool, optional
+            If True, the result is included as a column in the header table of this
+            Collection and None is returned. The default is False.
 
         Returns
         -------
-        pd.DataFrame
+        pd.Series | None
             Borehole ids and base levels of selected layers in meters below the surface.
+            None if `include_in_header` is True.
 
         Examples
         --------
@@ -2650,7 +2677,6 @@ class Collection(AbstractBase):
             geopandas.GeoDataFrame.to_file kwargs. See relevant Geopandas documentation.
 
         """
-
         locations = self.header
         data = self.data
 

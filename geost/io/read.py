@@ -49,11 +49,11 @@ def read_csv(
         to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
         :py:mod:`~geost.validation.column_names`). If not found, no geometry column
         will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+    include_in_header : str | Iterable[str] | None, optional
+        Columns to additionally include in the header. If reading a CSV file with GeoST attributes,
         this option is ignored and the header columns will be assigned automatically.
         The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
+    column_mapper : dict, optional
         Mapping from column names in the input file to GeoST positional column names. Use
         this when your file uses non-standard names which cannot be recognized automatically
         as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
@@ -110,11 +110,11 @@ def read_parquet(
         to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
         :py:mod:`~geost.validation.column_names`). If not found, no geometry column
         will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+    include_in_header : str | Iterable[str] | None, optional
+        Columns to additionally include in the header. If reading a parquet file with GeoST attributes,
         this option is ignored and the header columns will be assigned automatically.
         The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
+    column_mapper : dict, optional
         Mapping from column names in the input file to GeoST positional column names. Use
         this when your file uses non-standard names which cannot be recognized automatically
         as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
@@ -122,7 +122,7 @@ def read_parquet(
         for the accepted column names for each positional column type. If no valid survey-id
         (e.g. "nr") column is found after mapping, a KeyError is raised. Missing x/y or depth
         columns trigger warnings and may limit functionality.
-    bbox: tuple[float, float, float, float] | None, optional
+    bbox : tuple[float, float, float, float] | None, optional
         Bounding box to filter the data when reading the parquet file. The format is
         (minx, miny, maxx, maxy). If None, no bounding box filtering is applied. This
         only works if the parquet file was saved from a GeoST collection with geometry
@@ -171,11 +171,11 @@ def read_excel(
         to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
         :py:mod:`~geost.validation.column_names`). If not found, no geometry column
         will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. If reading an Excel file with GeoST attributes,
+    include_in_header : str | Iterable[str] | None, optional
+        Columns to additionally include in the header. If reading an Excel file with GeoST attributes,
         this option is ignored and the header columns will be assigned automatically.
         The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
+    column_mapper : dict, optional
         Mapping from column names in the input file to GeoST positional column names. Use
         this when your file uses non-standard names which cannot be recognized automatically
         as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
@@ -232,11 +232,11 @@ def read_table(
         to find the names of the x and y columns (see `POSSIBLE_COLUMN_NAMING` in
         :py:mod:`~geost.validation.column_names`). If not found, no geometry column
         will be created.
-    include_in_header: str | Iterable[str] | None, optional
-        Columns to aditionally include in the header. If reading a parquet file with GeoST attributes,
+    include_in_header : str | Iterable[str] | None, optional
+        Columns to additionally include in the header. If reading a parquet file with GeoST attributes,
         this option is ignored and the header columns will be assigned automatically.
         The default is None, which means that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
-    column_mapper: dict, optional
+    column_mapper : dict, optional
         Mapping from column names in the input file to GeoST positional column names. Use
         this when your file uses non-standard names which cannot be recognized automatically
         as positional columns (e.g. {'ID': 'nr', 'X_RD': 'x', 'Y_RD': 'y', 'maaiveld': 'surface',
@@ -617,7 +617,7 @@ def read_bhrp(
         Schema to use for reading the data which describes the structure of the XML data.
         If not given and `company` is None, the predefined schema for BRO BHR-P XML files
         is used.
-    crs: str | int | CRS, optional
+    crs : str | int | CRS, optional
         EPSG of the desired data's horizontal reference. Takes anything that can be interpreted
         by pyproj.crs.CRS.from_user_input(). The default is 28992.
     read_all : bool, optional
@@ -845,9 +845,9 @@ def read_cpt(
         default is None.
     schema : dict[str, Any], optional
         Schema to use for reading the data which describes the structure of the XML data.
-        If not given and `company` is None, the predefined schema for BRO CPT XML file or
-        files into a Collection. This XML files is used.
-    crs: str | int | CRS, optional
+        If not given and `company` is None, the predefined schema for BRO CPT XML files
+        is used.
+    crs : str | int | CRS, optional
         EPSG of the desired data's horizontal reference. Takes anything that can be interpreted
         by pyproj.crs.CRS.from_user_input(). The default is 28992.
     read_all : bool, optional
@@ -915,6 +915,9 @@ def read_uullg_tables(
         pyproj.crs.CRS.from_user_input(). However, it must be a vertical datum. FYI:
         "NAP" is EPSG 5709 and The Belgian reference system (Ostend height) is ESPG
         5710. The default is 5709.
+    **kwargs
+        Keyword arguments passed to the pandas read function (csv or parquet) used for
+        both the header and data table.
 
     Returns
     -------

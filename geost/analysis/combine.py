@@ -48,8 +48,8 @@ def add_nearest_voxelmodel_variable(
     -------
     :class:`~geost.base.Collection`
         `Collection` instance with the information from the model variable added.
-    """
 
+    """
     collection_data = collection.data.gst._get_depth_relative_to_surface().copy()
     x_queried = collection_data[collection_data.gst._x].values
     y_queried = collection_data[collection_data.gst._y].values
@@ -156,6 +156,14 @@ def add_model_data(
         Suffix to append to the added model variable columns to avoid name conflicts with
         existing columns in the survey data. If None, no suffix is added. In case of a name
         conflict, the existing column is overwritten.
+    nr_ : str, optional
+        Name of the column with the survey identifiers. The default is "nr".
+    surface_ : str, optional
+        Name of the column with the surface level of the surveys. The default is
+        "surface".
+    bottom_ : str, optional
+        Name of the column with the bottom depth of the survey intervals. The default
+        is "bottom".
 
     Returns
     -------

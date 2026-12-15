@@ -32,7 +32,7 @@ def download(
     type_: Literal["BHR-GT", "BHR-G", "BHR-P", "CPT", "SFR"],
     savedir: str | Path,
     delete_zip: bool = True,
-    chunk_size_mb: int = 1 << 20,
+    chunk_size_mb: float = 1,
     timeout: int = 60,
 ):
     """
@@ -52,9 +52,9 @@ def download(
     delete_zip : bool, optional
         Whether to delete the zip file after extracting the GeoPackage. Only relevant if
         the download is a zip file. The default is True.
-    chunk_size_mb : int, optional
-        Size of the chunks used while streaming the download. Note that despite the name,
-        the value is passed as a number of bytes. The default is 1 << 20 (1 MiB).
+    chunk_size_mb : float, optional
+        Size in megabytes (MB) of the chunks used while streaming the download. The
+        default is 1.
     timeout : int, optional
         Timeout in seconds for the download request. The default is 60.
 
@@ -120,6 +120,21 @@ def get_geopackage_url(key: str) -> str:
     """
     Retrieve the download link (.gpkg or .zip) for a key in ``ATOM_URLS``.
 
+    Parameters
+    ----------
+    key : str
+        Dataset key, must be one of the keys in ``ATOM_URLS``.
+
+    Returns
+    -------
+    str
+        URL to download the .gpkg or .zip file from.
+
+    Raises
+    ------
+    KeyError
+        If `key` is not a known dataset type.
+
     """
     if key not in ATOM_URLS:
         raise KeyError(f"Unknown dataset type: {key}. Must be one of {list(ATOM_URLS)}")
@@ -166,23 +181,35 @@ def is_valid(path: str | Path) -> bool:
     """
     Check whether a file is a GeoPackage by reading its SQLite application ID.
 
+    Parameters
+    ----------
+    path : str | Path
+        Path to the file to check.
+
+    Returns
+    -------
+    bool
+        True if the application ID of the file is a GeoPackage application ID.
+
     """
     with closing(sqlite3.connect(path)) as con:
         application_id = con.execute("PRAGMA application_id").fetchone()[0]
     return application_id in GPKGApplicationIDs
 
 
-def _download_url(url: str, outfile: Path, timeout: int, chunk_size_mb: int) -> Path:
+def _download_url(url: str, outfile: Path, timeout: int, chunk_size_mb: float) -> Path:
     """
     Stream a URL to ``outfile`` via a temporary .part file and return ``outfile``.
 
     """
     tmp = outfile.with_name(f"{outfile.name}.part")
+    # Convert chunk size from MB to bytes.
+    chunk_size = int(chunk_size_mb * (1 << 20))
 
     with requests.get(url, stream=True, timeout=timeout) as r:
         r.raise_for_status()
         with open(tmp, "wb") as f:
-            for chunk in r.iter_content(chunk_size=chunk_size_mb):
+            for chunk in r.iter_content(chunk_size=chunk_size):
                 f.write(chunk)
 
     tmp.replace(outfile)
@@ -192,6 +219,13 @@ def _download_url(url: str, outfile: Path, timeout: int, chunk_size_mb: int) -> 
 def create_bro_index(gpkg: str | Path, sql: str) -> None:
     """
     Execute a (CREATE INDEX) SQL statement on the GeoPackage and update statistics.
+
+    Parameters
+    ----------
+    gpkg : str | Path
+        Path to the GeoPackage.
+    sql : str
+        SQL statement (CREATE INDEX) to execute.
 
     """
     with closing(sqlite3.connect(gpkg)) as con:
@@ -203,6 +237,11 @@ def create_bro_index(gpkg: str | Path, sql: str) -> None:
 def write_fk_index(gpkg) -> None:
     """
     Create an index on every foreign key column of the user tables in the GeoPackage.
+
+    Parameters
+    ----------
+    gpkg : str | Path
+        Path to the GeoPackage.
 
     """
     with closing(sqlite3.connect(gpkg)) as con:

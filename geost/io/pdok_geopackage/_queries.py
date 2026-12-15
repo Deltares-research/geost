@@ -14,6 +14,21 @@ def parse_queries(text: str) -> dict[str, str]:
     """
     Parse SQL text with ``-- name: <query_name>`` markers into a dict of named queries.
 
+    Parameters
+    ----------
+    text : str
+        SQL text containing one or more ``-- name: <query_name>`` markers.
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping from query name to the SQL of that query.
+
+    Raises
+    ------
+    ValueError
+        If no markers are found or if a query name occurs more than once.
+
     """
     matches = list(_NAME_MARKER.finditer(text))
     if not matches:
@@ -35,12 +50,47 @@ def load_queries(name: str) -> dict[str, str]:
     Load the named queries from the packaged ``<name>.sql`` file (e.g. "bhrg") that lives
     next to this module.
 
+    Parameters
+    ----------
+    name : str
+        Name of the SQL file without extension (e.g. "bhrg").
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping from query name to the SQL of that query.
+
     """
     resource = files("geost.io.pdok_geopackage.sql") / f"{name}.sql"
     return parse_queries(resource.read_text(encoding="utf-8"))
 
 
 def get_query(file_name: str, query_name: str, sql_filter: str | None = None) -> str:
+    """
+    Get a named query from the packaged ``<file_name>.sql`` file, optionally extended
+    with a filter.
+
+    Parameters
+    ----------
+    file_name : str
+        Name of the SQL file without extension (e.g. "bhrg").
+    query_name : str
+        Name of the query in the SQL file.
+    sql_filter : str, optional
+        SQL condition appended to the query, with or without the leading "WHERE". The
+        default is None.
+
+    Returns
+    -------
+    str
+        The SQL query.
+
+    Raises
+    ------
+    KeyError
+        If `query_name` is not found in the SQL file.
+
+    """
     queries = load_queries(file_name)
     try:
         sql = queries[query_name]
@@ -69,9 +119,25 @@ def run_query(
     """
     Run a named query from ``<file_name>.sql`` on a geopackage and return a DataFrame.
 
-    ``where`` is a literal SQL condition appended to the query, with or without the
-    leading "WHERE" (e.g. ``"br.bro_id IN ('BHR1', 'BHR2')"``). It is not escaped, so
-    only use trusted input.
+    Parameters
+    ----------
+    gpkg : str | Path
+        Path to the geopackage.
+    file_name : str
+        Name of the SQL file without extension (e.g. "bhrg").
+    query_name : str
+        Name of the query in the SQL file.
+    sql_filter : str, optional
+        Literal SQL condition appended to the query, with or without the leading
+        "WHERE" (e.g. ``"br.bro_id IN ('BHR1', 'BHR2')"``). It is not escaped, so only
+        use trusted input. The default is None.
+    **gpd_kwargs
+        Keyword arguments passed to :func:`geopandas.read_file`.
+
+    Returns
+    -------
+    gpd.GeoDataFrame | pd.DataFrame
+        Result of the query. An empty DataFrame if the query returns no rows.
 
     """
     gpd_kwargs.setdefault("use_arrow", True)

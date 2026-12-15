@@ -229,6 +229,16 @@ class CptGefFile:  # TODO: Break parser down in HeaderParser and DataParser and 
         Update an index from the gef file (is 1-indexed) to a 0-indexed Python
         index.
 
+        Parameters
+        ----------
+        idx : str
+            1-based index as used in the GEF file.
+
+        Returns
+        -------
+        int
+            0-based index.
+
         """
         return int(idx) - 1
 

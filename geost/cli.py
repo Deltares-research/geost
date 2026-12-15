@@ -30,11 +30,11 @@ TimeOut = Annotated[
     ),
 ]
 ChunkSize = Annotated[
-    int,
+    float,
     typer.Option(
         "--chunk-size",
         "-c",
-        help="Size in bytes of the chunks used to stream the download to disk.",
+        help="Size in megabytes (MB) of the chunks used to stream the download to disk.",
     ),
 ]
 
@@ -45,12 +45,26 @@ def download_bhrgt_geopackage(
     write_foreign_key_index: WriteFk = False,
     keep_zip_file: KeepZip = False,
     timeout: TimeOut = 60,
-    chunk_size_mb: ChunkSize = 1 << 20,
+    chunk_size_mb: ChunkSize = 1,
 ):
     """
     Download the BRO geotechnical borehole (BHR-GT) GeoPackage from PDOK.
 
     Creates an index on the BRO id and optionally on all foreign keys.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Directory to save the GeoPackage in.
+    write_foreign_key_index : bool, optional
+        If True, also create an index on all foreign keys. The default is False.
+    keep_zip_file : bool, optional
+        If True, keep the downloaded zip file. The default is False.
+    timeout : int, optional
+        Timeout of the download request in seconds. The default is 60.
+    chunk_size_mb : float, optional
+        Size in megabytes (MB) of the chunks used to stream the download to disk. The
+        default is 1.
 
     """
     from geost.download import pdok_geopackage
@@ -81,12 +95,24 @@ def download_bhrg_geopackage(
     output_dir: OutputDir,
     write_foreign_key_index: WriteFk = False,
     timeout: TimeOut = 60,
-    chunk_size_mb: ChunkSize = 1 << 20,
+    chunk_size_mb: ChunkSize = 1,
 ):
     """
     Download the BRO geological borehole (BHR-G) GeoPackage from PDOK.
 
     Creates an index on the BRO id and optionally on all foreign keys.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Directory to save the GeoPackage in.
+    write_foreign_key_index : bool, optional
+        If True, also create an index on all foreign keys. The default is False.
+    timeout : int, optional
+        Timeout of the download request in seconds. The default is 60.
+    chunk_size_mb : int, optional
+        Size in megabytes (MB) of the chunks used to stream the download to disk. The
+        default is 1.
 
     """
     from geost.download import pdok_geopackage
@@ -114,12 +140,26 @@ def download_bhrp_geopackage(
     write_foreign_key_index: WriteFk = False,
     keep_zip_file: KeepZip = False,
     timeout: TimeOut = 60,
-    chunk_size_mb: ChunkSize = 1 << 20,
+    chunk_size_mb: ChunkSize = 1,
 ):
     """
     Download the BRO pedological borehole (BHR-P) GeoPackage from PDOK.
 
     Creates an index on the BRO id and optionally on all foreign keys.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Directory to save the GeoPackage in.
+    write_foreign_key_index : bool, optional
+        If True, also create an index on all foreign keys. The default is False.
+    keep_zip_file : bool, optional
+        If True, keep the downloaded zip file. The default is False.
+    timeout : int, optional
+        Timeout of the download request in seconds. The default is 60.
+    chunk_size_mb : int, optional
+        Size in megabytes (MB) of the chunks used to stream the download to disk. The
+        default is 1.
 
     """
     from geost.download import pdok_geopackage
@@ -151,12 +191,27 @@ def download_cpt_geopackage(
     write_foreign_key_index: WriteFk = False,
     keep_zip_file: KeepZip = False,
     timeout: TimeOut = 60,
-    chunk_size_mb: ChunkSize = 1 << 25,
+    chunk_size_mb: ChunkSize = 32,
 ):
     """
     Download the BRO cone penetration test (CPT) GeoPackage from PDOK.
 
-    Creates an index on the BRO id and optionally on all foreign keys.
+    Creates an index on the BRO id (of the "geotechnical_cpt_survey" table) and
+    optionally on all foreign keys.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Directory to save the GeoPackage in.
+    write_foreign_key_index : bool, optional
+        If True, also create an index on all foreign keys. The default is False.
+    keep_zip_file : bool, optional
+        If True, keep the downloaded zip file. The default is False.
+    timeout : int, optional
+        Timeout of the download request in seconds. The default is 60.
+    chunk_size_mb : int, optional
+        Size in megabytes (MB) of the chunks used to stream the download to disk. The
+        default is 32.
 
     """
     from geost.download import pdok_geopackage
@@ -187,10 +242,22 @@ def download_sfr_geopackage(
     output_dir: OutputDir,
     keep_zip_file: KeepZip = False,
     timeout: TimeOut = 60,
-    chunk_size_mb: ChunkSize = 1 << 20,
+    chunk_size_mb: ChunkSize = 1,
 ):
     """
     Download the BRO soil face research (SFR) GeoPackage from PDOK.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Directory to save the GeoPackage in.
+    keep_zip_file : bool, optional
+        If True, keep the downloaded zip file. The default is False.
+    timeout : int, optional
+        Timeout of the download request in seconds. The default is 60.
+    chunk_size_mb : int, optional
+        Size in megabytes (MB) of the chunks used to stream the download to disk. The
+        default is 1.
 
     """
     from geost.download import pdok_geopackage

@@ -189,15 +189,19 @@ class ModelBase:
         """
         Determine the resolution of the model.
 
+        Parameters
+        ----------
+        meters : bool, optional
+            If True, the resolution is returned in meters. Can be used when the model's
+            CRS is geographic (e.g. WGS84) but the resolution is desired in meters. If
+            False, the resolution is returned in the units of the model's CRS. The
+            default is False.
+
         Returns
         -------
         tuple[float, float] | tuple[float, float, float]
             Resolution of the model. For a voxelmodel, returns (xres, yres, zres). For a
             layermodel, returns (xres, yres).
-        meters : bool, optional
-            If True, the resolution is returned in meters. Can be used when the model's
-            CRS is geographic (e.g. WGS84) but the resolution is desired in meters.  If False, the resolution is
-            returned in the units of the model's CRS. The default is False.
 
         Raises
         ------
@@ -293,7 +297,9 @@ class ModelBase:
         """
         return tuple(self._obj.sizes.values())
 
-    def write_crs(self, crs: str | int | CRS, inplace: bool = False, **kwargs) -> None:
+    def write_crs(
+        self, crs: str | int | CRS, inplace: bool = False, **kwargs
+    ) -> xr.Dataset | xr.DataArray | None:
         """
         Write the coordinate reference system (CRS) to the model. This method only writes
         a valid CRS to the model and does not perform any reprojection of the data. See

@@ -205,7 +205,7 @@ better data validation and configuration options.
 
 **Fixed**
 * **Fixed** cumulative thickness returning NaN instead of 0 when queried layer is not present
-* **Fixed** MergeError when calling a method that adds a column to the header object multiple times
+* **Fixed** MergeError when calling a method that a header object multiple times
 * **Fixed** multiple Pandas setting-on-copy-warnings
 * **Fixed** QGis3D export not using the collection's CRS
 

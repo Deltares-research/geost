@@ -41,14 +41,23 @@ def read(
         List of XML files to process.
     reader : Callable
         Function to read the XML data. See `geost.io.xml.READERS` for available XML readers.
+    coerce_crs : str | int | CRS, optional
+        Coordinate reference system to transform the x and y coordinates of the header
+        to. The default is None, which means that no transformation is applied.
     **kwargs : dict[str, Any]
         Additional keyword arguments to pass to the reader function.
 
     Returns
     -------
-    tuple of pandas.DataFrame and CRS
+    tuple[pandas.DataFrame, pandas.DataFrame, CRS]
         Tuple containing the header DataFrame, the data DataFrame, and the coordinate
         reference system as pyproj.CRS object.
+
+    Raises
+    ------
+    ValueError
+        If `coerce_crs` is given and the XML files have different coordinate reference
+        systems.
 
     """
     if isinstance(files, (str, Path, io.StringIO)):

@@ -70,6 +70,21 @@ def most_common(da: xr.DataArray, return_thickness=False) -> xr.DataArray | xr.D
     """
     See docstring of :meth:`geost.models.ModelDataArray.most_common` for details.
 
+    Parameters
+    ----------
+    da : xr.DataArray
+        The voxelmodel variable to determine the most common value of along the z
+        dimension.
+    return_thickness : bool, optional
+        If True, also return the thickness of the most common value. The default is
+        False.
+
+    Returns
+    -------
+    xr.DataArray | xr.Dataset
+        The most common value per x, y location. If `return_thickness` is True, a Dataset
+        with the variables "most_common" and "thickness".
+
     """
     from scipy import stats
 

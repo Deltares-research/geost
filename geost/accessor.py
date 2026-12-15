@@ -139,7 +139,7 @@ class GeostFrame(AbstractBase):
     def has_geometry(self):
         """
         Returns True if the object is a GeoDataFrame with a valid geometry column, False
-        otherwise. Used to determine whether specfic geospatial operations can be performed
+        otherwise. Used to determine whether specific geospatial operations can be performed
         on the object.
 
         """
@@ -295,6 +295,24 @@ class GeostFrame(AbstractBase):
             EPSG of the target CRS. Takes anything that can be interpreted by
             `pyproj.crs.CRS.from_user_input()`.
 
+        Returns
+        -------
+        gpd.GeoDataFrame
+            The GeoDataFrame with the CRS set to the target CRS.
+
+        Raises
+        ------
+        TypeError
+            If the GeoDataFrame has no valid geometry column.
+
+        Notes
+        -----
+        The `to_crs` accessor method additionally transforms separate x and y columns,
+        whereas using the `to_crs` method directly on the GeoDataFrame only transforms
+        the geometry column. GeoDataframe `crs` property and `set_crs` should be accessed
+        directly from the GeoDataFrame, as they do not have a custom implementation through
+        the accessor.
+
         Examples
         --------
         Change the horizontal reference to WGS 84 UTM zone 31N:
@@ -308,19 +326,6 @@ class GeostFrame(AbstractBase):
         As Pyproj is very flexible, you can even use the CRS's full official name:
 
         >>> new_gdf = gdf.gst.to_crs("WGS 84 / UTM zone 31N")
-
-        Returns
-        -------
-        gpd.GeoDataFrame
-            The GeoDataFrame with the CRS set to the target CRS.
-
-        Notes
-        -----
-        The `to_crs` accessor method additionally transforms separate x and y columns,
-        whereas using the `to_crs` method directly on the GeoDataFrame only transforms
-        the geometry column. GeoDataframe `crs` property and `set_crs` should be accessed
-        directly from the GeoDataFrame, as they do not have a custom implementation through
-        the accessor.
 
         """
         if not self.has_geometry:
@@ -405,7 +410,7 @@ class GeostFrame(AbstractBase):
         Parameters
         ----------
         include_columns : str | Iterable[str] | None, optional
-            Columns to aditionally include in the header. The default is None, which means
+            Columns to additionally include in the header. The default is None, which means
             that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
         coordinate_names : tuple[str, str], optional
             Tuple specifying the names of the columns to be used as coordinates for the
@@ -507,8 +512,8 @@ class GeostFrame(AbstractBase):
             to find the names of the x and y columns (see :py:mod:`~geost.validation.column_names` ). If not found, no geometry column
             will be created. Note that if a geometry column exists, these names are ignored
             and the geometry column is used.
-        include_in_header: str | Iterable[str] | None, optional
-            Columns to aditionally include in the header. The default is None, which means
+        include_in_header : str | Iterable[str] | None, optional
+            Columns to additionally include in the header. The default is None, which means
             that only the default columns 'nr', 'surface', 'x' and 'y' or their aliases are included.
         metadata : dict[str, Any] | None, optional
             Metadata to attach to the collection. The default is an empty dictionary.
@@ -868,6 +873,12 @@ class GeostFrame(AbstractBase):
         gpd.GeoDataFrame
             GeoDataFrame instance containing only the selected surveys.
 
+        Raises
+        ------
+        MissingDepthError
+            If `end_min` or `end_max` is used and the data has no column 'end' and no
+            depth information from which the end depth can be determined.
+
         """
         selected = self._obj
 
@@ -914,6 +925,12 @@ class GeostFrame(AbstractBase):
         -------
         gpd.GeoDataFrame
             GeoDataFrame instance containing only the selected surveys.
+
+        Raises
+        ------
+        MissingDepthError
+            If the data has no column 'end' and no depth information from which the end
+            depth can be determined.
 
         """
         selected = self._obj
@@ -1013,7 +1030,7 @@ class GeostFrame(AbstractBase):
             Either "and" or "or", only used when multiple categorical values are provided.
             "and" requires all selection values to be present in the column for selection. "or"
             will select the data if any one of the values are found in the column. The default
-            is "and".
+            is "or".
         invert : bool, optional
             If True, the selection is inverted so that data that does not match the selection
             criteria is returned instead. The default is False.
@@ -1025,6 +1042,14 @@ class GeostFrame(AbstractBase):
         -------
         pd.DataFrame
             New DataFrame containing only the data selected by this method.
+
+        Raises
+        ------
+        IndexError
+            If `column` does not exist in the DataFrame.
+        TypeError
+            If the type of `values` is not supported, or if a slice is used on a
+            non-numerical column.
 
         Examples
         --------
@@ -1412,6 +1437,11 @@ class GeostFrame(AbstractBase):
         -------
         pd.Series
             Series containing the thickness for each layer in the data.
+
+        Raises
+        ------
+        MissingDepthError
+            If the data has no bottom or top depth information.
 
         """
         if self._bottom is None and self._top is None:
@@ -2191,6 +2221,12 @@ class GeostFrame(AbstractBase):
             applies to surveys that are inclined, where the bottom of the layers is not
             directly below the top. If None, it will be inferred from the top y-coordinate.
 
+        Returns
+        -------
+        gpd.GeoDataFrame
+            GeoDataFrame with the 3D LineStrings of the layers and the associated
+            information.
+
         """
         from shapely import linestrings
 
@@ -2255,7 +2291,6 @@ class GeostFrame(AbstractBase):
             geopandas.GeodataFrame.to_file kwargs. See relevant Geopandas documentation.
 
         """
-
         data = self._obj
         lines_3d = self.create_linestrings_3d(crs=crs, x_end=x_end, y_end=y_end)
 
@@ -2433,9 +2468,15 @@ class GeostFrame(AbstractBase):
         pd.DataFrame
             A new DataFrame containing the merged and depth-sorted data.
 
+        Raises
+        ------
+        MissingDepthError
+            If the `other` DataFrame has no bottom depths.
+        ValueError
+            If `keep_surveys` is not "left", "right", "outer" or "inner".
+
         Examples
         --------
-
         >>> import geost
         >>> import pandas as pd
         >>> boreholes = pd.DataFrame(

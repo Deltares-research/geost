@@ -141,7 +141,6 @@ def select_points_near_points(
     point_gdf: str | Path | gpd.GeoDataFrame,
     buffer: float | int,
     n_points: int = None,
-    return_pairs: bool = False,
     invert: bool = False,
 ) -> gpd.GeoDataFrame:
     """
