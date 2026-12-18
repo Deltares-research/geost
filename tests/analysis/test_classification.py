@@ -6,25 +6,28 @@ from geost.analysis.classification import nen5104_to_lithoclass
 
 
 @pytest.mark.parametrize(
-    "lith, zm, zmk, az, asilt, ak, lutum_pct, expected",
+    "lith, zm, zmk, az, asilt, ak, lutum_pct, kleibrokjes, expected",
     [
-        ("K", 100, "ZFC", "ZX", "SX", np.nan, 10, "Kleiig zand en zandige klei"),
-        ("Z", 200, "ZMC", np.nan, np.nan, np.nan, 5, "Matig grof zand"),
-        ("G", 2500, np.nan, np.nan, np.nan, np.nan, 0, "Grind"),
-        ("SHE", 3000, np.nan, np.nan, np.nan, np.nan, 0, "Schelpen"),
-        ("L", 50, np.nan, np.nan, np.nan, np.nan, 20, "Kleiig zand en zandige klei"),
-        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, "Zand overig"),
-        ("Z", np.nan, np.nan, np.nan, np.nan, "KX", np.nan, "Zand overig"),
-        ("K", 150, "ZFC", "ZX", np.nan, np.nan, 15, "Kleiig zand en zandige klei"),
-        ("Z", 300, np.nan, np.nan, np.nan, np.nan, 8, "Grof zand"),
-        ("G", 1500, np.nan, np.nan, np.nan, np.nan, 0, "Grind"),
-        ("SHE", 5000, np.nan, np.nan, np.nan, np.nan, 0, "Schelpen"),
-        ("L", 75, np.nan, np.nan, np.nan, np.nan, 25, "Kleiig zand en zandige klei"),
-        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, "Zand overig"),
-        ("K", 120, np.nan, np.nan, "SX", np.nan, 12, "Kleiig zand en zandige klei"),
+        ("K", 100, "ZFC", "ZX", "SX", np.nan, 10, 0, "Kleiig zand en zandige klei"),
+        ("Z", 200, "ZMC", np.nan, np.nan, np.nan, 5, 0, "Matig grof zand"),
+        ("G", 2500, np.nan, np.nan, np.nan, np.nan, 0, 0, "Grind"),
+        ("SHE", 3000, np.nan, np.nan, np.nan, np.nan, 0, 0, "Schelpen"),
+        ("L", 50, np.nan, np.nan, np.nan, np.nan, 20, 0, "Kleiig zand en zandige klei"),
+        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, 0, "Zand overig"),
+        ("Z", np.nan, np.nan, np.nan, np.nan, "KX", np.nan, 0, "Zand overig"),
+        ("K", 150, "ZFC", "ZX", np.nan, np.nan, 15, 0, "Kleiig zand en zandige klei"),
+        ("Z", 300, np.nan, np.nan, np.nan, np.nan, 8, 0, "Grof zand"),
+        ("G", 1500, np.nan, np.nan, np.nan, np.nan, 0, 0, "Grind"),
+        ("SHE", 5000, np.nan, np.nan, np.nan, np.nan, 0, 0, "Schelpen"),
+        ("L", 75, np.nan, np.nan, np.nan, np.nan, 25, 0, "Kleiig zand en zandige klei"),
+        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, 0, "Zand overig"),
+        ("K", 120, np.nan, np.nan, "SX", np.nan, 12, 0, "Kleiig zand en zandige klei"),
+        ("Z", 200, "ZMC", np.nan, np.nan, np.nan, 5, 1, "Matig grof zand"),
     ],
 )
-def test_nen5104_to_lithoclass(lith, zm, zmk, az, asilt, ak, lutum_pct, expected):
+def test_nen5104_to_lithoclass(
+    lith, zm, zmk, az, asilt, ak, lutum_pct, kleibrokjes, expected
+):
     assert (
         nen5104_to_lithoclass(
             pd.DataFrame(
@@ -36,8 +39,63 @@ def test_nen5104_to_lithoclass(lith, zm, zmk, az, asilt, ak, lutum_pct, expected
                     "asilt": [asilt],
                     "ak": [ak],
                     "lutum_pct": [lutum_pct],
+                    "kleibrokjes": [kleibrokjes],
                 }
             ),
+            names=True,
+        ).iloc[0]
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "lith, zm, zmk, az, asilt, ak, lutum_pct, kleibrokjes, expected",
+    [
+        ("K", 100, "ZFC", "ZX", "SX", np.nan, 10, 0, "Kleiig zand en zandige klei"),
+        ("Z", 200, "ZMC", np.nan, np.nan, np.nan, 5, 0, "Kleiig zand en zandige klei"),
+        ("G", 2500, np.nan, np.nan, np.nan, np.nan, 0, 0, "Grind"),
+        ("SHE", 3000, np.nan, np.nan, np.nan, np.nan, 0, 0, "Schelpen"),
+        ("L", 50, np.nan, np.nan, np.nan, np.nan, 20, 0, "Kleiig zand en zandige klei"),
+        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, 0, "Zand overig"),
+        (
+            "Z",
+            np.nan,
+            np.nan,
+            np.nan,
+            np.nan,
+            "KX",
+            np.nan,
+            0,
+            "Kleiig zand en zandige klei",
+        ),
+        ("K", 150, "ZFC", "ZX", np.nan, np.nan, 15, 0, "Kleiig zand en zandige klei"),
+        ("Z", 300, np.nan, np.nan, np.nan, np.nan, 8, 0, "Kleiig zand en zandige klei"),
+        ("G", 1500, np.nan, np.nan, np.nan, np.nan, 0, 0, "Grind"),
+        ("SHE", 5000, np.nan, np.nan, np.nan, np.nan, 0, 0, "Schelpen"),
+        ("L", 75, np.nan, np.nan, np.nan, np.nan, 25, 0, "Kleiig zand en zandige klei"),
+        ("Z", np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, 0, "Zand overig"),
+        ("K", 120, np.nan, np.nan, "SX", np.nan, 12, 0, "Kleiig zand en zandige klei"),
+        ("Z", 200, "ZMC", np.nan, np.nan, np.nan, 5, 1, "Kleiig zand en zandige klei"),
+    ],
+)
+def test_nen5104_to_lithoclass_clay_dominance(
+    lith, zm, zmk, az, asilt, ak, lutum_pct, kleibrokjes, expected
+):
+    assert (
+        nen5104_to_lithoclass(
+            pd.DataFrame(
+                {
+                    "lith": [lith],
+                    "zm": [zm],
+                    "zmk": [zmk],
+                    "az": [az],
+                    "asilt": [asilt],
+                    "ak": [ak],
+                    "lutum_pct": [lutum_pct],
+                    "kleibrokjes": [kleibrokjes],
+                }
+            ),
+            clay_admixture_over_grainsize=True,
             names=True,
         ).iloc[0]
         == expected

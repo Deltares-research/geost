@@ -64,6 +64,7 @@ def _classify_clay(
 def _classify_sand(
     df: pd.DataFrame,
     col_names: dict,
+    clay_admixture_over_grainsize: bool = False,
 ) -> pd.Series:
     """
     Classify sand based on lith, zmk, az, asilt, ak and lutum_pct.
@@ -74,6 +75,9 @@ def _classify_sand(
         DataFrame containing mandatory columns
     col_names: dict
         Dictionary mapping the required column names to the actual column names in the DataFrame.
+    clay_admixture_over_grainsize: bool, optional
+        If True, consider clay admixture over the grainsize when classifying. By default, False.
+        This will allow medium and coarse sands also to be classified as Clayey Sand & Sandy Clay instead of only fine sands.
 
     Returns
     -------
@@ -82,8 +86,10 @@ def _classify_sand(
     """
     # Boolean masks for sands, based on TNO `lithoklassificatie` function
     is_sand = df[col_names["lithology"]].isin(["Z", "GCZ"])
-    is_clayey = (df[col_names["clay_admixture"]].isin(["K3", "KX"])) | (
-        df[col_names["lutum_pct"]] >= 5
+    is_clayey = (
+        (df[col_names["clay_admixture"]].isin(["K3", "KX"]))
+        | (df[col_names["lutum_pct"]] >= 5)
+        | (df[col_names["clay_clasts"]] > 0)
     )
     is_fine = (
         (df[col_names["sand_median"]] >= 63) & (df[col_names["sand_median"]] < 150)
@@ -99,11 +105,8 @@ def _classify_sand(
     # Sand, not specified by default -> 10 (Zand overig)
     df.loc[is_sand, "lithoklasse"] = 10
 
-    # Sand, with clay content -> 3 (Kleiig zand en zandige klei)
-    df.loc[is_sand & is_clayey & is_fine, "lithoklasse"] = 3
-
     # Sand, no clay content, fine based on sand median or median class -> 5 (Fijn zand)
-    df.loc[is_sand & is_fine & ~is_clayey, "lithoklasse"] = 5
+    df.loc[is_sand & is_fine, "lithoklasse"] = 5
 
     # Sand, medium based on sand median or median class -> 6 (Matig grof zand)
     df.loc[is_sand & is_medium, "lithoklasse"] = 6
@@ -113,6 +116,12 @@ def _classify_sand(
 
     # Sand, very coarse so classify as gravel -> 8 (Grind)
     df.loc[is_sand & is_gravel, "lithoklasse"] = 8
+
+    # Sand, with clay content -> 3 (Kleiig zand en zandige klei)
+    if clay_admixture_over_grainsize:
+        df.loc[is_sand & is_clayey, "lithoklasse"] = 3
+    else:
+        df.loc[is_sand & is_clayey & is_fine, "lithoklasse"] = 3
 
     return df
 
@@ -126,7 +135,9 @@ def nen5104_to_lithoclass(
     sand_admixture: str = "az",
     silt_admixture: str = "asilt",
     clay_admixture: str = "ak",
+    clay_clasts: str = "kleibrokjes",
     lutum_pct: str = "lutum_pct",
+    clay_admixture_over_grainsize: bool = False,
 ) -> pd.Series:
     """
     Map NEN5104 descriptions to lithoclasses that are used in e.g. GeoTOP. It is based
@@ -160,8 +171,14 @@ def nen5104_to_lithoclass(
         Column name for silt admixture. By default, "asilt", in accordance to DINO database.
     clay_admixture : str, optional
         Column name for clay admixture. By default, "ak", in accordance to DINO database.
+    clay_clasts : str, optional
+        Column name for clay clasts. By default, "kleibrokjes", in accordance to DINO database.
     lutum_pct : str, optional
         Column name for lutum percentage. By default, "lutum_pct", in accordance to DINO database.
+    clay_admixture_over_grainsize : bool, optional
+        If True, consider clay admixture over the grainsize when classifying. By default, False.
+        This will allow medium and coarse sands also to be classified as Clayey Sand & Sandy Clay
+        instead of only fine sands.
 
     Returns
     -------
@@ -183,10 +200,11 @@ def nen5104_to_lithoclass(
         "silt_admixture": silt_admixture,
         "clay_admixture": clay_admixture,
         "lutum_pct": lutum_pct,
+        "clay_clasts": clay_clasts,
     }
     # Check if required columns are present in the DataFrame
     required_cols = ["lithology", "sand_admixture", "silt_admixture", "clay_admixture"]
-    optional_cols = ["sand_median_class", "sand_median", "lutum_pct"]
+    optional_cols = ["sand_median_class", "sand_median", "lutum_pct", "clay_clasts"]
     missing_required_cols = [
         col_names[col] for col in required_cols if col_names[col] not in df.columns
     ]
@@ -210,7 +228,9 @@ def nen5104_to_lithoclass(
         .astype(int)
     )
     df = _classify_clay(df, col_names)
-    df = _classify_sand(df, col_names)
+    df = _classify_sand(
+        df, col_names, clay_admixture_over_grainsize=clay_admixture_over_grainsize
+    )
 
     if names:
         df = df.replace({"lithoklasse": LITHOCLASS_TO_NAME})
